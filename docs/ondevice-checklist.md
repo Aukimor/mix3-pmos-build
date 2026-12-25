@@ -50,14 +50,14 @@ pmOS initramfs 会创建 USB 网络 gadget，手机固定 `172.16.42.1`，主机
 ```sh
 ip -br addr                      # 找新出现的以太网接口
 sudo dhclient -v <接口名>        # 或等 NetworkManager 自动接管
-ssh pmos@172.16.42.1
+ssh -i ~/.ssh/mix3_pmos_ed25519 user@172.16.42.1
 ```
 
 拿不到地址时（主机侧常见）：
 
 ```sh
 sudo ip addr add 172.16.42.2/24 dev <接口名>
-ssh pmos@172.16.42.1
+ssh -i ~/.ssh/mix3_pmos_ed25519 user@172.16.42.1
 ```
 
 仍不通就看 IPv6 link-local：
@@ -65,7 +65,7 @@ ssh pmos@172.16.42.1
 ```sh
 ping6 -c3 ff02::1%<接口名>
 ip -6 neigh show dev <接口名>
-ssh pmos@fe80::<手机地址>%<接口名>
+ssh -i ~/.ssh/mix3_pmos_ed25519 user@fe80::<手机地址>%<接口名>
 ```
 
 ## 5. 确认 Landlock 真的生效
@@ -99,13 +99,18 @@ fastboot reboot
 ## 7. 首次开机后的固定动作
 
 ```sh
-ssh pmos@172.16.42.1
-sudo passwd pmos                      # 换掉构建用的临时密码
+ssh -i ~/.ssh/mix3_pmos_ed25519 user@172.16.42.1
+doas passwd user                      # 换掉构建用的临时密码（若未设置可跳过）
 mkdir -p ~/.ssh && chmod 700 ~/.ssh
-# 从主机: ssh-copy-id -i ~/.ssh/id_ed25519.pub pmos@172.16.42.1
-sudo rc-update show | grep sshd        # 或 systemctl is-enabled sshd
-sudo apk add --no-cache dropbear       # 可选：第二通道，sshd 出问题时救命
+# 从主机: ssh-copy-id -i ~/.ssh/mix3_pmos_ed25519.pub user@172.16.42.1
+doas rc-update show | grep sshd        # 或 systemctl is-enabled sshd
+doas apk add --no-cache dropbear       # 可选：第二通道，sshd 出问题时救命
 ```
+
+当前增强版镜像的登录方式是：`user` 用户 + 仓库 `keys/authorized_keys` 里的公钥；
+对应的私钥在本机 `/root/.ssh/mix3_pmos_ed25519`（刷机前需要拷到你的操作主机，或换成自己的公钥重新构建）。
+root 只允许公钥登录；需要时执行 `doas install -d -m 700 /root/.ssh && doas cp ~/.ssh/authorized_keys /root/.ssh/authorized_keys && doas chmod 600 /root/.ssh/authorized_keys`。
+`leijun` 关闭屏幕，`jinfan` 打开屏幕；控制台空闲 15 秒自动熄屏。
 
 ## 8. 回滚
 
