@@ -19,6 +19,7 @@ concurrency:
 
 permissions:
   contents: read
+  issues: write
 
 env:
   PMAPORTS_REF: v26.06
@@ -139,6 +140,14 @@ jobs:
           cd "$RUNNER_TEMP/pmbootstrap"
           ./pmbootstrap.py kconfig check "$KERNEL_PKG"
 
+      - name: Restore pmbootstrap ccache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/pmos-work/cache_ccache_arm64
+          key: ccache-${{ env.PMAPORTS_COMMIT }}-${{ github.run_id }}
+          restore-keys: |
+            ccache-${{ env.PMAPORTS_COMMIT }}-
+
       - name: Install (build boot.img + rootfs)
         env:
           PMOS_PASSWORD: ${{ secrets.PMOS_PASSWORD }}
@@ -153,24 +162,52 @@ jobs:
           ./pmbootstrap.py export "$GITHUB_WORKSPACE/out"
           ls -la "$GITHUB_WORKSPACE/out"
 
-      - name: Assert Landlock is compiled into the kernel
-        run: |
-          IMG="$GITHUB_WORKSPACE/out/boot.img"
-          test -f "$IMG" || { echo '::error::找不到 out/boot.img'; exit 1; }
-          python3 ./scripts/parse-bootimg-config.py "$IMG"
-
+      # 先传产物再断言：断言失败时镜像仍然可下载，便于本地排查
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: pmos-perseus-images
+          name: pmos-perseus-images-${{ github.sha }}
           path: |
             out/boot.img
             out/*.img
           if-no-files-found: error
           retention-days: 7
 
-      - name: Dump log on failure
-        if: failure()
+      - name: Assert Landlock is compiled into the kernel
         run: |
-          df -h || true
-          tail -n 200 "$RUNNER_TEMP/pmos-work/log.txt" 2>/dev/null || echo '没有 log.txt'
+          DIAG="$RUNNER_TEMP/diag.txt"
+          PARSE="$RUNNER_TEMP/parse.txt"
+          { echo '### out/ 清单'; ls -la out || true; } > "$DIAG"
+          rc=0
+          python3 ./scripts/parse-bootimg-config.py out/boot.img --diag "$PARSE" || rc=$?
+          echo "parse_exit=$rc" >> "$DIAG"
+          cat "$PARSE" >> "$DIAG" 2>/dev/null || true
+          cat "$DIAG"
+          exit "$rc"
+
+      - name: Publish diagnostics to issue
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          DIAG="$RUNNER_TEMP/diag.txt"
+          {
+            echo "run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+            echo "event: ${{ github.event_name }}  commit: ${GITHUB_SHA:0:8}"
+            echo "job: ${{ job.status }}"
+            echo
+            if [ -f "$DIAG" ]; then cat "$DIAG"; else echo '(没有 diag.txt，说明断言步骤之前就失败了)'; fi
+            echo
+            echo '### 构建日志尾部'
+            tail -n 60 "$RUNNER_TEMP/pmos-work/log.txt" 2>/dev/null || echo '(没有 log.txt)'
+            echo
+            echo '### 磁盘'
+            df -h / | tail -2
+          } > "$RUNNER_TEMP/comment.md"
+          python3 -c "import json,pathlib;print(json.dumps({'body': pathlib.Path('$RUNNER_TEMP/comment.md').read_text()}))" > "$RUNNER_TEMP/comment.json"
+          curl -sS -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H 'Accept: application/vnd.github+json' \
+            "https://api.github.com/repos/${{ github.repository }}/issues/1/comments" \
+            -d "@$RUNNER_TEMP/comment.json" > "$RUNNER_TEMP/comment.resp"
+          head -c 400 "$RUNNER_TEMP/comment.resp"

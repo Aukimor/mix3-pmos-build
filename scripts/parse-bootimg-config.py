@@ -1,11 +1,19 @@
 #!/usr/bin/env python3
-"""从 boot.img 里抽出内嵌内核 config（IKCONFIG）并校验关键选项。"""
+"""从 boot.img（或裸内核文件）里抽出内嵌内核 config（IKCONFIG）并校验关键选项。
+
+kernel 在 boot.img 里可能是压缩的（pmOS 的 vmlinuz 就是 gzip 的 Image），
+所以这里先找明文 IKCFG_ST，找不到就把内嵌的压缩流解压后再找。
+"""
 import argparse
 import gzip
 import io
 import json
 import sys
+import zlib
 from pathlib import Path
+
+MARK_ST = b"IKCFG_ST"
+MARK_ED = b"IKCFG_ED"
 
 REQUIRED = {
     # DSH 的 Landlock 沙箱依赖
@@ -18,12 +26,12 @@ REQUIRED = {
     "CONFIG_USB_CONFIGFS": None,  # y 或 m 均可
     "CONFIG_USB_CONFIGFS_NCM": "y",
     "CONFIG_USB_CONFIGFS_ACM": "y",
-    # 容器/构建
+    # 容器与模块
     "CONFIG_USER_NS": "y",
     "CONFIG_MODULES": "y",
 }
 
-REQUIRED_LSM_PREFIX = "landlock,"
+LSM_PREFIX = "landlock,"
 
 
 def parse_config(text):
@@ -39,29 +47,95 @@ def parse_config(text):
     return out
 
 
-def extract_ikconfig(blob):
-    start = blob.find(b"IKCFG_ST")
-    if start < 0:
-        raise SystemExit("boot.img 内找不到 IKCFG_ST：内核可能未开 CONFIG_IKCONFIG")
-    end = blob.find(b"IKCFG_ED", start)
+def gunzip_at(blob, offset, limit=256 * 1024 * 1024):
+    try:
+        obj = zlib.decompressobj(31)  # 31 = gzip
+        return obj.decompress(blob[offset:offset + limit])
+    except zlib.error:
+        return None
+
+
+def find_config(blob):
+    """返回 (config 文本, 说明)；找不到返回 (None, 诊断列表)。"""
+    notes = []
+
+    # 1) 明文
+    if MARK_ST in blob:
+        notes.append("明文命中 IKCFG_ST")
+        return extract(blob), notes
+
+    notes.append(f"明文未命中 IKCFG_ST（文件 {len(blob)} 字节）")
+
+    # 2) 找内嵌 gzip 流（0x1f 0x8b 0x08）逐个尝试
+    magic = b"\x1f\x8b\x08"
+    offsets = []
+    start = 0
+    while len(offsets) < 8:
+        pos = blob.find(magic, start)
+        if pos < 0:
+            break
+        offsets.append(pos)
+        start = pos + 1
+    notes.append(f"发现 gzip 候选 {len(offsets)} 个: {offsets}")
+
+    for off in offsets:
+        data = gunzip_at(blob, off)
+        if not data:
+            notes.append(f"gzip@{off} 解压失败")
+            continue
+        notes.append(f"gzip@{off} 解压成功，得到 {len(data)} 字节")
+        if MARK_ST in data:
+            notes.append(f"gzip@{off} 解压后命中 IKCFG_ST")
+            return extract(data), notes
+        # 有的打包会再套一层
+        inner = gunzip_at(data, 0)
+        if inner and MARK_ST in inner:
+            notes.append(f"gzip@{off} 解压后再次解压命中 IKCFG_ST")
+            return extract(inner), notes
+
+    notes.append("所有候选都未命中 IKCFG_ST：内核可能没开 CONFIG_IKCONFIG")
+    return None, notes
+
+
+def extract(data):
+    start = data.find(MARK_ST)
+    end = data.find(MARK_ED, start)
     if end < 0:
-        raise SystemExit("boot.img 内找不到 IKCFG_ED")
-    payload = blob[start + len(b"IKCFG_ST"):end]
+        raise SystemExit("找到 IKCFG_ST 但缺少 IKCFG_ED")
+    payload = data[start + len(MARK_ST):end]
     try:
         return gzip.GzipFile(fileobj=io.BytesIO(payload)).read().decode("utf-8", "replace")
     except OSError as exc:
-        raise SystemExit(f"解压内嵌 config 失败: {exc}") from exc
+        raise SystemExit(f"内嵌 config 解压失败: {exc}") from exc
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("image", type=Path, help="待检查的 boot.img")
-    ap.add_argument("--json", action="store_true", help="以 JSON 输出结果")
+    ap.add_argument("image", type=Path, help="boot.img 或内核文件")
+    ap.add_argument("--json", action="store_true", help="JSON 输出")
+    ap.add_argument("--diag", type=Path, help="把诊断写入该文件，供 CI 汇总")
     args = ap.parse_args()
 
-    blob = args.image.read_bytes()
-    config = parse_config(extract_ikconfig(blob))
+    if not args.image.exists():
+        msg = f"文件不存在: {args.image}"
+        if args.diag:
+            args.diag.write_text(msg + "\n")
+        print(f"FAIL: {msg}")
+        return 2
 
+    blob = args.image.read_bytes()
+    text, notes = find_config(blob)
+
+    lines = [f"文件: {args.image}（{len(blob)} 字节）"] + ["  " + n for n in notes]
+
+    if text is None:
+        out = "\n".join(lines + ["结论: 无法抽取内核 config，判为失败"])
+        print(out)
+        if args.diag:
+            args.diag.write_text(out + "\n")
+        return 1
+
+    config = parse_config(text)
     failures = []
     for key, want in REQUIRED.items():
         have = config.get(key, "n")
@@ -72,23 +146,20 @@ def main():
             failures.append(f"{key} 期望 {want}，实际 {have}")
 
     lsm = config.get("CONFIG_LSM", "")
-    if not lsm.startswith(REQUIRED_LSM_PREFIX):
+    if not lsm.startswith(LSM_PREFIX):
         failures.append(f"CONFIG_LSM 未以 landlock 开头: {lsm!r}")
 
-    result = {
-        "image": str(args.image),
-        "landlock": config.get("CONFIG_SECURITY_LANDLOCK", "n"),
-        "lsm": lsm,
-        "failures": failures,
-    }
+    lines.append(f"CONFIG_SECURITY_LANDLOCK={config.get('CONFIG_SECURITY_LANDLOCK', 'n')}")
+    lines.append(f"CONFIG_LSM={lsm}")
+    lines.extend(f"FAIL: {f}" for f in failures)
+    lines.append("结论: PASS" if not failures else f"结论: {len(failures)} 项不满足")
+    out = "\n".join(lines)
+    print(out)
+    if args.diag:
+        args.diag.write_text(out + "\n")
+
     if args.json:
-        print(json.dumps(result, ensure_ascii=False, indent=2))
-    else:
-        print(f"CONFIG_SECURITY_LANDLOCK={result['landlock']}")
-        print(f"CONFIG_LSM={lsm}")
-        for item in failures:
-            print(f"FAIL: {item}")
-        print("PASS" if not failures else f"{len(failures)} 项不满足")
+        print(json.dumps({"landlock": config.get("CONFIG_SECURITY_LANDLOCK"), "failures": failures}, ensure_ascii=False))
     return 0 if not failures else 1
 
 
