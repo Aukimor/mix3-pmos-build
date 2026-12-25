@@ -8,6 +8,20 @@
 - 主机有 `fastboot`（android-tools / platform-tools）。
 - 手上要有**原始 boot 分区备份途径**：MIUI fastboot 线刷包（含 `boot.img`）或此前自己导出的备份。
 
+### Windows 一键刷入脚本
+
+仓库提供 [`scripts/flash-perseus.ps1`](../scripts/flash-perseus.ps1) 和双击入口 [`scripts/flash-perseus.cmd`](../scripts/flash-perseus.cmd)。
+
+1. 安装 Android Platform-Tools（`fastboot.exe` 在 PATH 中）。
+2. 下载并解压 artifact，放到仓库目录或其子目录（脚本会递归找 `boot.img` 和 `xiaomi-perseus.img`）。
+3. 手机进入 fastboot，双击 `scripts\flash-perseus.cmd`。
+4. 脚本会校验 `perseus`、bootloader 解锁状态，可选先 `fastboot boot` 临时启动验证；
+   临时启动后手机会进入 pmOS，脚本会提示你重新进入 fastboot 再继续。
+5. 输入 `FLASH PERSEUS` 后执行 `erase dtbo`、`flash boot`、`flash userdata`、`reboot`。
+
+可选参数：`-ImageDir C:\mix3-pmos`、`-Fastboot C:\platform-tools\fastboot.exe`、`-SkipTempBoot`、`-SkipDtboErase`；
+`-SkipTempBoot` 会跳过临时启动验证，`-SkipDtboErase` 不推荐。
+
 ## 1. 采集分区信息（只读，先存证）
 
 ```sh
