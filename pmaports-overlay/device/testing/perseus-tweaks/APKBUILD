@@ -16,8 +16,8 @@ source="
 "
 
 package() {
-	install -Dm755 "$srcdir"/leijun "$pkgdir"/usr/local/bin/leijun
-	install -Dm755 "$srcdir"/jinfan "$pkgdir"/usr/local/bin/jinfan
+	install -Dm755 "$srcdir"/leijun "$pkgdir"/usr/bin/leijun
+	install -Dm755 "$srcdir"/jinfan "$pkgdir"/usr/bin/jinfan
 	install -Dm644 "$srcdir"/60-perseus-doas.conf \
 		"$pkgdir"/etc/doas.d/60-perseus-doas.conf
 	install -Dm644 "$srcdir"/60-perseus-sshd.conf \
@@ -25,8 +25,8 @@ package() {
 }
 
 sha512sums="
-b9349c27f64d369974f91de1a1179d820b0d7239bcbddf9542922d3a48eb3a1f11c5013993d10a8c46c196bb0b7412d3c744314ed5ee21ce6598a4d93f466a17  leijun
-9161f4f1b4c679a31b8775a761b6ef08051a47387da7dd7c763d62496ef5d804cbc78f28855c3d268bee2bc650c083b0457fb7a6dd9145b3813f456d4cb5f97b  jinfan
-13c8e54da94521c56496bbe902470b8126a407d977eb617bd2268561dd2b6da2bde2af44321f951fa5f11f210c4bfeb18fad2fee87428ce33e50486688d98b71  60-perseus-doas.conf
+c6e4e7cc6624a573110e3b26628fd9e8470c49e0e256826b7e845cf04f4b4d04b863b724f56ee2c945cc778c579b02db76d8fe8509b92fed5fccd38f5b48faf9  leijun
+f4db4d369fad16e5f264e0a608a4139ed7aafcfb8252b75849f766991a6bcbc284e5815be72a97d75a53f6cab64c4396a729839f66c5700e65074780d58385e3  jinfan
+b6e4e61dcf47bc8c0f746b4c3cc9787c73c7a7b74e0c80c65786ae5fbacf4c78bbf19a52ada98e251201d3386e5a931c01a58d6ac1e258271471bc992b0d3502  60-perseus-doas.conf
 7128155f63872d431a02c9ccae31d6f66fb3539a54767ccc216803292c65b66a4714459c4b11813ec6fb2d979351914422f8c0b38ed325f7c5daf07fb35a877a  60-perseus-sshd.conf
 "
