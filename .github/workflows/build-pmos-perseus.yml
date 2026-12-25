@@ -8,6 +8,10 @@ on:
   push:
     tags:
       - 'v*'
+    branches:
+      - main
+    paths:
+      - 'ci-trigger/**'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -39,17 +43,19 @@ jobs:
             python3 git curl ca-certificates xz-utils zstd openssl \
             kpartx util-linux e2fsprogs android-sdk-libsparse-utils
 
-      - name: Guard required secrets
+      - name: Resolve credentials
         env:
           PMOS_PASSWORD: ${{ secrets.PMOS_PASSWORD }}
           SSH_PUBKEY: ${{ secrets.SSH_PUBKEY }}
         run: |
-          if [ -z "$PMOS_PASSWORD" ] && [ -z "$SSH_PUBKEY" ]; then
-            echo '::error::需要设置 PMOS_PASSWORD 或 SSH_PUBKEY 之一，否则镜像里没有可用的登录方式'
+          if [ -n "$PMOS_PASSWORD" ] || [ -n "$SSH_PUBKEY" ]; then
+            echo '本次构建已配置登录凭据'
+            if [ -n "$SSH_PUBKEY" ]; then echo "SSH_PUBKEY 长度 ${#SSH_PUBKEY}"; fi
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo '::error::手动构建必须设置 PMOS_PASSWORD 或 SSH_PUBKEY，否则镜像无法登录'
             exit 1
-          fi
-          if [ -n "$SSH_PUBKEY" ]; then
-            echo "SSH_PUBKEY 已提供（长度 ${#SSH_PUBKEY}）"
+          else
+            echo '::warning::未配置 Secret，本次为 build-only 运行：镜像能构建但没有可用登录凭据，只用于验证构建链'
           fi
 
       - name: Clone pmaports (pinned)
