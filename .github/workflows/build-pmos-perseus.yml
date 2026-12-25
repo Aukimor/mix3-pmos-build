@@ -133,7 +133,8 @@ jobs:
             printf 'ssh_keys = %s\n' "$SSH_KEYS"
             printf 'ssh_key_glob = %s/.ssh/ci.pub\n' "$HOME"
             printf 'build_pkgs_on_install = true\n'
-            printf 'jobs = 4\n'
+            NPROC=$(nproc)
+            printf 'jobs = %s\n' "$NPROC"
             printf '[mirrors]\n'
             printf 'alpine = %s\n' "$ALPINE_MIRROR"
           } > "$CFG"
@@ -144,13 +145,17 @@ jobs:
           cd "$RUNNER_TEMP/pmbootstrap"
           ./pmbootstrap.py kconfig check "$KERNEL_PKG"
 
-      - name: Restore pmbootstrap ccache
+      - name: Restore pmbootstrap cache
         uses: actions/cache@v4
         with:
-          path: ${{ runner.temp }}/pmos-work/cache_ccache_arm64
-          key: ccache-${{ env.PMAPORTS_COMMIT }}-${{ github.run_id }}
+          # pmbootstrap 的 ccache 目录以 Alpine 架构名命名（aarch64），不是 kernel_dir（arm64）
+          path: |
+            ${{ runner.temp }}/pmos-work/cache_ccache_aarch64
+            ${{ runner.temp }}/pmos-work/cache_distfiles
+            ${{ runner.temp }}/pmos-work/cache_apk_aarch64
+          key: pmos-${{ env.PMAPORTS_COMMIT }}-${{ env.PMBOOTSTRAP_COMMIT }}-${{ github.run_id }}
           restore-keys: |
-            ccache-${{ env.PMAPORTS_COMMIT }}-
+            pmos-${{ env.PMAPORTS_COMMIT }}-${{ env.PMBOOTSTRAP_COMMIT }}-
 
       - name: Install (build boot.img + rootfs)
         env:
@@ -158,7 +163,9 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/pmbootstrap"
           PW="${PMOS_PASSWORD:-$(openssl rand -hex 16)}"
-          ./pmbootstrap.py -y -j 4 install --password "$PW" \
+          NPROC=$(nproc)
+          echo "build jobs: $NPROC"
+          ./pmbootstrap.py -y -j "$NPROC" install --password "$PW" \
             --add musl-locales,musl-locales-lang,doas,perseus-tweaks
 
       - name: Export images
