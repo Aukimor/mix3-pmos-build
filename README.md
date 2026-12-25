@@ -64,3 +64,24 @@ CI 形态见 `.github/workflows/build-pmos-perseus.yml`；上机步骤见 `docs/
 
 三者都没有时：只有 `ci-trigger/**` 路径触发的构建会继续（build-only，日志打 warning）；
 手动触发会直接报错拦下。
+## 功能增强版构建结果
+
+run `51856414428` 已成功（commit `9e75b866`）：
+
+- `zh_CN.UTF-8`，`Asia/Shanghai` 时区；
+- Alpine 源改为 `https://mirrors.aliyun.com/alpine/`；
+- 默认用户改为 `user`；
+- 追加 `musl-locales`、`musl-locales-lang`、`doas`；
+- `perseus-tweaks` 成功打包，包含 `leijun` / `jinfan`，路径为 `/usr/bin/`；
+- 内核 cmdline 追加 `consoleblank=15`；
+- Landlock 断言仍通过：`CONFIG_SECURITY_LANDLOCK=y`。
+
+该版本 artifact `pmos-perseus-images-9e75b86656d245e101dd497517d2d4855e56909a` 为 610,685,536 字节（582.4 MiB）；
+上一版为 610,663,349 字节（582.4 MiB），artifact 压缩包只增加 22,187 字节。
+raw rootfs 的准确展开大小需要从 GitHub artifact 下载后再测量；当前 CI 已加入 `ls -lhL out` 与 `du --apparent-size` 诊断。
+
+## 构建加速
+
+工作流缓存使用 pmbootstrap 实际的 Alpine 架构目录 `cache_ccache_aarch64`（不是内核目录名 `arm64`），
+并同时缓存 distfiles/APK；构建并行数改为 runner 的 `nproc`。此前的 `cache_ccache_arm64` 路径不命中，
+所以之前几轮主要是冷编译；这次修正只影响后续运行。
