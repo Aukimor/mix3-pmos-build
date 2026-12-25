@@ -1,0 +1,148 @@
+name: build-pmos-perseus
+
+# 为 Xiaomi MIX 3（xiaomi-perseus）构建 pmOS 主线镜像。
+# 只跑在公开仓库的 arm64 hosted runner 上；私有仓库需改用自托管或 x86_64 交叉。
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PMAPORTS_REF: v26.06
+  PMAPORTS_COMMIT: cc8ac8a7dc4fa1c06ee9bc7b35146e72d512467d
+  PMBOOTSTRAP_COMMIT: 1766d7e3661764f159cc9d9dc01f9ea8747582e0
+  KERNEL_PKG: linux-postmarketos-qcom-sdm845
+  DEVICE: xiaomi-perseus
+  CI: 'true'
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 300
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install host dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            python3 git curl ca-certificates xz-utils zstd openssl \
+            kpartx util-linux e2fsprogs android-sdk-libsparse-utils
+
+      - name: Guard required secrets
+        env:
+          PMOS_PASSWORD: ${{ secrets.PMOS_PASSWORD }}
+          SSH_PUBKEY: ${{ secrets.SSH_PUBKEY }}
+        run: |
+          if [ -z "$PMOS_PASSWORD" ] && [ -z "$SSH_PUBKEY" ]; then
+            echo '::error::需要设置 PMOS_PASSWORD 或 SSH_PUBKEY 之一，否则镜像里没有可用的登录方式'
+            exit 1
+          fi
+          if [ -n "$SSH_PUBKEY" ]; then
+            echo "SSH_PUBKEY 已提供（长度 ${#SSH_PUBKEY}）"
+          fi
+
+      - name: Clone pmaports (pinned)
+        run: |
+          git clone --branch "$PMAPORTS_REF" --depth 50 \
+            https://gitlab.nura.eco/nura/pmaports.git "$RUNNER_TEMP/pmaports"
+          git -C "$RUNNER_TEMP/pmaports" checkout "$PMAPORTS_COMMIT"
+          # channels.cfg 由 origin/main 读取，浅克隆必须显式取一次
+          git -C "$RUNNER_TEMP/pmaports" fetch --depth 1 origin \
+            main:refs/remotes/origin/main
+          git -C "$RUNNER_TEMP/pmaports" rev-parse HEAD
+
+      - name: Clone pmbootstrap (pinned)
+        run: |
+          git clone https://gitlab.nura.eco/nura/pmbootstrap.git "$RUNNER_TEMP/pmbootstrap"
+          git -C "$RUNNER_TEMP/pmbootstrap" checkout "$PMBOOTSTRAP_COMMIT"
+          "$RUNNER_TEMP/pmbootstrap/pmbootstrap.py" --version
+
+      - name: Enable Landlock in kernel config
+        env:
+          PMAPORTS_DIR: ${{ runner.temp }}/pmaports
+        run: bash ./scripts/prepare-pmaports.sh
+
+      - name: Write pmbootstrap config
+        env:
+          SSH_PUBKEY: ${{ secrets.SSH_PUBKEY }}
+        run: |
+          WORK="$RUNNER_TEMP/pmos-work"
+          mkdir -p "$WORK"
+          printf '9\n' > "$WORK/version"
+          mkdir -p "$HOME/.config" "$HOME/.ssh"
+          if [ -n "$SSH_PUBKEY" ]; then
+            printf '%s\n' "$SSH_PUBKEY" > "$HOME/.ssh/ci_ed25519.pub"
+            chmod 600 "$HOME/.ssh/ci_ed25519.pub"
+            SSH_KEYS=true
+          else
+            SSH_KEYS=false
+          fi
+          CFG="$HOME/.config/pmbootstrap_v3.cfg"
+          {
+            printf '[pmbootstrap]\n'
+            printf 'aports = %s\n' "$RUNNER_TEMP/pmaports"
+            printf 'work = %s\n' "$WORK"
+            printf 'device = %s\n' "$DEVICE"
+            printf 'ui = console\n'
+            printf 'user = pmos\n'
+            printf 'hostname = perseus\n'
+            printf 'locale = en_US.UTF-8\n'
+            printf 'timezone = Asia/Shanghai\n'
+            printf 'ssh_keys = %s\n' "$SSH_KEYS"
+            printf 'ssh_key_glob = ~/.ssh/ci_ed25519.pub\n'
+            printf 'build_pkgs_on_install = true\n'
+            printf 'jobs = 4\n'
+          } > "$CFG"
+          cat "$CFG"
+
+      - name: Kernel config check (must pass)
+        run: |
+          cd "$RUNNER_TEMP/pmbootstrap"
+          ./pmbootstrap.py kconfig check "$KERNEL_PKG"
+
+      - name: Install (build boot.img + rootfs)
+        env:
+          PMOS_PASSWORD: ${{ secrets.PMOS_PASSWORD }}
+        run: |
+          cd "$RUNNER_TEMP/pmbootstrap"
+          PW="${PMOS_PASSWORD:-$(openssl rand -hex 16)}"
+          ./pmbootstrap.py -y -j 4 install --password "$PW"
+
+      - name: Export images
+        run: |
+          cd "$RUNNER_TEMP/pmbootstrap"
+          ./pmbootstrap.py export "$GITHUB_WORKSPACE/out"
+          ls -la "$GITHUB_WORKSPACE/out"
+
+      - name: Assert Landlock is compiled into the kernel
+        run: |
+          IMG="$GITHUB_WORKSPACE/out/boot.img"
+          test -f "$IMG" || { echo '::error::找不到 out/boot.img'; exit 1; }
+          python3 ./scripts/parse-bootimg-config.py "$IMG"
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: pmos-perseus-images
+          path: |
+            out/boot.img
+            out/*.img
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Dump log on failure
+        if: failure()
+        run: |
+          df -h || true
+          tail -n 200 "$RUNNER_TEMP/pmos-work/log.txt" 2>/dev/null || echo '没有 log.txt'

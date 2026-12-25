@@ -1,0 +1,8 @@
+/pmaports/
+/pmbootstrap/
+/work/
+/out/
+*.img
+*.apk
+*.tar.gz
+__pycache__/
