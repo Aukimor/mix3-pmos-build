@@ -182,7 +182,13 @@ jobs:
         run: |
           DIAG="$RUNNER_TEMP/diag.txt"
           PARSE="$RUNNER_TEMP/parse.txt"
-          { echo '### out/ 清单'; ls -la out || true; } > "$DIAG"
+          {
+            echo '### out/ 清单（大小）'
+            ls -lhL out 2>&1 || true
+            echo
+            echo '### out/ 表观大小'
+            du -h --apparent-size out/* 2>/dev/null || true
+          } > "$DIAG"
           rc=0
           python3 ./scripts/parse-bootimg-config.py out/boot.img --diag "$PARSE" || rc=$?
           echo "parse_exit=$rc" >> "$DIAG"
