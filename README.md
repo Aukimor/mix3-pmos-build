@@ -51,3 +51,16 @@ CI 形态见 `.github/workflows/build-pmos-perseus.yml`；上机步骤见 `docs/
 - boot.img 实际打包结果与 `fastboot boot` 启动。
 - USB 网卡、SSH、Landlock 在真机上的运行时表现。
 - 工作流 YAML 未用解析器校验（本机无 PyYAML），只做结构级检查。
+
+## 登录凭据（三选一）
+
+镜像里必须有登录方式，否则刷进去也进不去。按优先级：
+
+1. **`keys/authorized_keys`（推荐，纯公钥，不需要任何 Secret）**
+   把你的 `~/.ssh/id_ed25519.pub` 贴进这个文件，提交后手动触发构建即可。
+   公钥是公开数据，放公开仓库没有泄露风险；只有持私钥的人能登录。
+2. **Secret `SSH_PUBKEY`**：值不出现在日志里，效果同上。
+3. **Secret `PMOS_PASSWORD`**：pmbootstrap 会明文处理并可能写进日志，只当临时密码用，首次登录后立刻改。
+
+三者都没有时：只有 `ci-trigger/**` 路径触发的构建会继续（build-only，日志打 warning）；
+手动触发会直接报错拦下。

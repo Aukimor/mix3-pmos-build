@@ -43,19 +43,46 @@ jobs:
             python3 git curl ca-certificates xz-utils zstd openssl \
             kpartx util-linux e2fsprogs android-sdk-libsparse-utils
 
+      # 登录凭据来源优先级：
+      #   1. secret SSH_PUBKEY（推荐，值不会出现在日志里）
+      #   2. 仓库内 keys/authorized_keys —— 公钥本来就是公开数据，不必当 secret
+      #   3. 都没有则 build-only，并打 warning
+      - name: Prepare login key
+        id: key
+        env:
+          SSH_PUBKEY: ${{ secrets.SSH_PUBKEY }}
+        run: |
+          mkdir -p "$HOME/.ssh"
+          KEY="$HOME/.ssh/ci.pub"
+          : > "$KEY"
+          if [ -n "$SSH_PUBKEY" ]; then
+            printf '%s\n' "$SSH_PUBKEY" | grep -E '^(ssh-|ecdsa-|sk-)' > "$KEY" || true
+            echo '公钥来源: secret SSH_PUBKEY'
+          elif [ -f keys/authorized_keys ]; then
+            grep -E '^(ssh-|ecdsa-|sk-)' keys/authorized_keys > "$KEY" || true
+            [ -s "$KEY" ] && echo '公钥来源: keys/authorized_keys（仓库内文件）'
+          fi
+          if [ -s "$KEY" ]; then
+            chmod 600 "$KEY"
+            echo "have_key=true" >> "$GITHUB_OUTPUT"
+            echo "已准备公钥 $(wc -l < "$KEY") 行"
+          else
+            echo "have_key=false" >> "$GITHUB_OUTPUT"
+            echo '仓库里没有可用公钥'
+          fi
+
       - name: Resolve credentials
         env:
           PMOS_PASSWORD: ${{ secrets.PMOS_PASSWORD }}
-          SSH_PUBKEY: ${{ secrets.SSH_PUBKEY }}
+          HAVE_KEY: ${{ steps.key.outputs.have_key }}
         run: |
-          if [ -n "$PMOS_PASSWORD" ] || [ -n "$SSH_PUBKEY" ]; then
-            echo '本次构建已配置登录凭据'
-            if [ -n "$SSH_PUBKEY" ]; then echo "SSH_PUBKEY 长度 ${#SSH_PUBKEY}"; fi
+          if [ "$HAVE_KEY" = "true" ] || [ -n "$PMOS_PASSWORD" ]; then
+            echo '本次构建具备登录凭据'
           elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo '::error::手动构建必须设置 PMOS_PASSWORD 或 SSH_PUBKEY，否则镜像无法登录'
+            echo '::error::手动构建需要登录凭据：在仓库加 keys/authorized_keys，或设置 SSH_PUBKEY / PMOS_PASSWORD'
             exit 1
           else
-            echo '::warning::未配置 Secret，本次为 build-only 运行：镜像能构建但没有可用登录凭据，只用于验证构建链'
+            echo '::warning::没有登录凭据，本次为 build-only 运行：镜像能构建但登不进去，只用于验证构建链'
           fi
 
       - name: Clone pmaports (pinned)
@@ -81,19 +108,14 @@ jobs:
 
       - name: Write pmbootstrap config
         env:
-          SSH_PUBKEY: ${{ secrets.SSH_PUBKEY }}
+          HAVE_KEY: ${{ steps.key.outputs.have_key }}
         run: |
           WORK="$RUNNER_TEMP/pmos-work"
           mkdir -p "$WORK"
           printf '9\n' > "$WORK/version"
-          mkdir -p "$HOME/.config" "$HOME/.ssh"
-          if [ -n "$SSH_PUBKEY" ]; then
-            printf '%s\n' "$SSH_PUBKEY" > "$HOME/.ssh/ci_ed25519.pub"
-            chmod 600 "$HOME/.ssh/ci_ed25519.pub"
-            SSH_KEYS=true
-          else
-            SSH_KEYS=false
-          fi
+          mkdir -p "$HOME/.config"
+          if [ "$HAVE_KEY" = "true" ]; then SSH_KEYS=true; else SSH_KEYS=false; fi
+          echo "ssh_keys=$SSH_KEYS"
           CFG="$HOME/.config/pmbootstrap_v3.cfg"
           {
             printf '[pmbootstrap]\n'
@@ -106,7 +128,7 @@ jobs:
             printf 'locale = en_US.UTF-8\n'
             printf 'timezone = Asia/Shanghai\n'
             printf 'ssh_keys = %s\n' "$SSH_KEYS"
-            printf 'ssh_key_glob = ~/.ssh/ci_ed25519.pub\n'
+            printf 'ssh_key_glob = %s/.ssh/ci.pub\n' "$HOME"
             printf 'build_pkgs_on_install = true\n'
             printf 'jobs = 4\n'
           } > "$CFG"
