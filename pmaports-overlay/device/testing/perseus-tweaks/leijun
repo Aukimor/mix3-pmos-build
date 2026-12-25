@@ -1,0 +1,15 @@
+#!/bin/sh
+# 关闭屏幕（MIX 3 的 fbcon 直接写 sysfs）
+# 以普通用户执行时会自己通过 doas 提权重入一次。
+set -eu
+if [ "$(id -u)" -ne 0 ]; then
+  exec doas /usr/local/bin/leijun "$@"
+fi
+screens() { ls /sys/class/graphics/fb*/blank 2>/dev/null || true; }
+files=$(screens)
+if [ -z "$files" ]; then
+  echo 'leijun: 找不到 /sys/class/graphics/fb*/blank' >&2
+  exit 1
+fi
+for f in $files; do echo 4 > "$f"; done   # 4 = FB_BLANK_POWERDOWN
+echo '屏幕已关闭（jinfan 恢复）'

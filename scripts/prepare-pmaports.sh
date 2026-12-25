@@ -103,3 +103,39 @@ PY
 
 echo "完成: $KPKG_DIR/$CFG_NAME"
 echo "完成: $KPKG_DIR/APKBUILD"
+
+# --- 设备包：内核 cmdline 追加 consoleblank=15 -------------------------------
+DEV_DIR=$PMAPORTS_DIR/device/testing/device-xiaomi-perseus
+CMDLINE=$DEV_DIR/kernel-cmdline.conf
+[ -f "$CMDLINE" ] || die "缺少 $CMDLINE"
+
+if grep -q "consoleblank=15" "$CMDLINE"; then
+  echo "kernel-cmdline.conf 已含 consoleblank=15"
+else
+  printf "consoleblank=15\n" >> "$CMDLINE"
+  echo "已在 kernel-cmdline.conf 追加 consoleblank=15"
+fi
+
+cmdline_sha=$(sha512sum "$CMDLINE" | awk '{print $1}')
+python3 - "$DEV_DIR/APKBUILD" "$cmdline_sha" <<'PY'
+import re, sys
+from pathlib import Path
+apkbuild = Path(sys.argv[1]); sha = sys.argv[2]
+text = apkbuild.read_text()
+pattern = r"^[0-9a-f]{128}  kernel-cmdline\.conf$"
+if not re.search(pattern, text, re.M):
+    raise SystemExit("设备 APKBUILD 里找不到 kernel-cmdline.conf 的 sha512 行")
+text = re.sub(pattern, f"{sha}  kernel-cmdline.conf", text, count=1, flags=re.M)
+apkbuild.write_text(text)
+print("已更新 device-xiaomi-perseus APKBUILD 的 kernel-cmdline.conf sha512")
+PY
+
+# --- 附加包 perseus-tweaks -------------------------------------------------
+OVERLAY_DIR=$(cd "$(dirname "$0")/.." && pwd)/pmaports-overlay/device/testing/perseus-tweaks
+[ -d "$OVERLAY_DIR" ] || die "缺少 overlay 包目录: $OVERLAY_DIR"
+DEST=$PMAPORTS_DIR/device/testing/perseus-tweaks
+mkdir -p "$DEST"
+cp -a "$OVERLAY_DIR"/. "$DEST"/
+chmod 644 "$DEST"/*
+echo "已安装 overlay 包到 $DEST"
+echo "完成: 设备包 cmdline 与 perseus-tweaks"

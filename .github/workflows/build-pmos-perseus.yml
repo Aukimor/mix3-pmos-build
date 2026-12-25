@@ -28,6 +28,8 @@ env:
   KERNEL_PKG: linux-postmarketos-qcom-sdm845
   DEVICE: xiaomi-perseus
   CI: 'true'
+  # 国内可用的 Alpine 源（已实测可达；TUNA 从构建机访问返回 403，故默认用 aliyun）
+  ALPINE_MIRROR: https://mirrors.aliyun.com/alpine/
 
 jobs:
   build:
@@ -124,14 +126,16 @@ jobs:
             printf 'work = %s\n' "$WORK"
             printf 'device = %s\n' "$DEVICE"
             printf 'ui = console\n'
-            printf 'user = pmos\n'
+            printf 'user = user\n'
             printf 'hostname = perseus\n'
-            printf 'locale = en_US.UTF-8\n'
+            printf 'locale = zh_CN.UTF-8\n'
             printf 'timezone = Asia/Shanghai\n'
             printf 'ssh_keys = %s\n' "$SSH_KEYS"
             printf 'ssh_key_glob = %s/.ssh/ci.pub\n' "$HOME"
             printf 'build_pkgs_on_install = true\n'
             printf 'jobs = 4\n'
+            printf '[mirrors]\n'
+            printf 'alpine = %s\n' "$ALPINE_MIRROR"
           } > "$CFG"
           cat "$CFG"
 
@@ -154,7 +158,8 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/pmbootstrap"
           PW="${PMOS_PASSWORD:-$(openssl rand -hex 16)}"
-          ./pmbootstrap.py -y -j 4 install --password "$PW"
+          ./pmbootstrap.py -y -j 4 install --password "$PW" \
+            --add musl-locales,musl-locales-lang,doas,perseus-tweaks
 
       - name: Export images
         run: |

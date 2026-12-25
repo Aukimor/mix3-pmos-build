@@ -1,0 +1,13 @@
+#!/bin/sh
+# 打开屏幕
+set -eu
+if [ "$(id -u)" -ne 0 ]; then
+  exec doas /usr/local/bin/jinfan "$@"
+fi
+files=$(ls /sys/class/graphics/fb*/blank 2>/dev/null || true)
+if [ -z "$files" ]; then
+  echo 'jinfan: 找不到 /sys/class/graphics/fb*/blank' >&2
+  exit 1
+fi
+for f in $files; do echo 0 > "$f"; done   # 0 = FB_BLANK_UNBLANK
+echo '屏幕已打开'
