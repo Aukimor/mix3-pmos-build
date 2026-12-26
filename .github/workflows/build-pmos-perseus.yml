@@ -226,9 +226,12 @@ jobs:
         run: |
           PKG="$RUNNER_TEMP/pmos-work/packages"
           if [ -d "$PKG" ]; then
+            # 先删索引：删完才 chown，否则目录属主变成 12345 且 go 无写权限，runner 删不掉
+            # （上一版就是这样静默失败的：find -delete 报错被 2>/dev/null 吞掉）
+            sudo find "$PKG" -name 'APKINDEX.tar.gz*' -exec rm -f {} + 2>/dev/null || true
             sudo chown -R 12345:12345 "$PKG"
             sudo chmod -R u+rwX,go+rX "$PKG"
-            find "$PKG" -name 'APKINDEX.tar.gz*' -print -delete 2>/dev/null || true
+            echo '剩余索引文件：'; sudo find "$PKG" -name 'APKINDEX.tar.gz*' -print || true
           fi
 
       # kernel-only：只编译内核包，验证内核改动，不重建 rootfs；
@@ -254,6 +257,9 @@ jobs:
           PW="${PMOS_PASSWORD:-$(openssl rand -hex 16)}"
           NPROC=$(nproc)
           echo "build jobs: $NPROC"
+          # 本地包仓库索引已在上一步删除。用当前 runner 的 abuild key 重建一次，
+          # 这样缓存的 kernel apk 仍被认作“已编译”，既不复用他机的不可信签名，也不必重编内核。
+          ./pmbootstrap.py -y index || echo 'WARN: index 失败，继续尝试 install'
           ./pmbootstrap.py -y -j "$NPROC" install --password "$PW" \
             --add musl-locales,musl-locales-lang,doas,perseus-tweaks
 
