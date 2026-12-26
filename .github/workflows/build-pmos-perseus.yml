@@ -187,8 +187,9 @@ jobs:
           for d in "$RUNNER_TEMP/pmos-work/cache_ccache_aarch64" \
                    "$RUNNER_TEMP/pmos-work/cache_distfiles"; do
             if [ -d "$d" ]; then
+              # chown 之后属主已是 12345，后续 chmod 也必须用 sudo，否则 runner 用户无权修改权限
               sudo chown -R 12345:12345 "$d"
-              chmod -R u+rwX,go+rX "$d"
+              sudo chmod -R u+rwX,go+rX "$d"
             fi
           done
 
