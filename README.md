@@ -117,3 +117,11 @@ raw rootfs 的准确展开大小需要从 GitHub artifact 下载后再测量；�
     bash scripts/precheck-images.sh <解压目录>
 
 检查 boot.img 头、大小、内嵌 Landlock 断言、DTB 标识、rootfs 文件类型与 dtbs 是否存在。纯只读，不连手机。
+## sensors 固件补强构建结果（2026-12-26）
+
+run `51879763468` 成功（commit `95f45c02`）：
+
+- 设备包依赖已显式包含 `firmware-xiaomi-perseus-sensors`，pkgrel=1；
+- Landlock 断言仍通过；
+- artifact `pmos-perseus-images-95f45c0226f28326363109821eb68b079f594e5c` 为 610,688,496 字节（582.4 MiB）；
+- out/ 内实际大小：boot.img 28M、initramfs 14M、vmlinuz 15M、xiaomi-perseus.img 970M（raw rootfs）。
