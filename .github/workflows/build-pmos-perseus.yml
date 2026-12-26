@@ -216,6 +216,13 @@ jobs:
           # 若用 restore-keys 回退到旧缓存，改过 config 但 pkgrel 未变时会误复用陈旧内核。
           key: ${{ steps.kkey.outputs.key }}
 
+      # actions/cache 还原的 packages 目录带着上次构建机生成的 APKINDEX.tar.gz，
+      # 其签名来自那台 runner 的临时 abuild 私钥；本次 runner 拿不到对应公钥，
+      # apk 会直接报 UNTRUSTED signature 并让 install 失败。删掉索引让其按当前 key 重建。
+      - name: Drop stale package index
+        run: |
+          find "$RUNNER_TEMP/pmos-work/packages" -name 'APKINDEX.tar.gz*' -print -delete 2>/dev/null || true
+
       # kernel-only：只编译内核包，验证内核改动，不重建 rootfs；
       # 也用于首次填充内核 APK 缓存。
       - name: Build kernel only
