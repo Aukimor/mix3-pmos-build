@@ -29,17 +29,18 @@ package() {
 	# 7.1-rc1 的 perseus DTS 使用 .../sdm845/Xiaomi/perseus/... 作为固件路径，
 	# 而 v26.06 的 firmware-xiaomi-perseus 安装在 .../sdm845/perseus/...。
 	# 建立兼容链接，覆盖 modem/ADSP/CDSP/Venus/GPU/蓝牙/WiFi 查找。
-	install -d "$pkgdir/lib/firmware/qcom/sdm845/Xiaomi"
-	ln -s /lib/firmware/qcom/sdm845/perseus \
-		"$pkgdir/lib/firmware/qcom/sdm845/Xiaomi/perseus"
-	install -d "$pkgdir/lib/firmware/qca/sdm845/Xiaomi"
-	ln -s /lib/firmware/qca/perseus \
-		"$pkgdir/lib/firmware/qca/sdm845/Xiaomi/perseus"
-	install -d "$pkgdir/lib/firmware/qca/perseus"
-	ln -s /lib/firmware/postmarketos/qca/crbtfw21.tlv \
-		"$pkgdir/lib/firmware/qca/crbtfw21.tlv"
-	ln -s /lib/firmware/postmarketos/qca/crbtfw21.tlv \
-		"$pkgdir/lib/firmware/qca/perseus/crbtfw21.tlv"
+	# Alpine 中 /lib 是 usr/lib 的符号链接，abuild 禁止包内直接写 /lib 路径，故用 usr/lib。
+	install -d "$pkgdir/usr/lib/firmware/qcom/sdm845/Xiaomi"
+	ln -s /usr/lib/firmware/qcom/sdm845/perseus \
+		"$pkgdir/usr/lib/firmware/qcom/sdm845/Xiaomi/perseus"
+	install -d "$pkgdir/usr/lib/firmware/qca/sdm845/Xiaomi"
+	ln -s /usr/lib/firmware/qca/perseus \
+		"$pkgdir/usr/lib/firmware/qca/sdm845/Xiaomi/perseus"
+	install -d "$pkgdir/usr/lib/firmware/qca/perseus"
+	ln -s /usr/lib/firmware/postmarketos/qca/crbtfw21.tlv \
+		"$pkgdir/usr/lib/firmware/qca/crbtfw21.tlv"
+	ln -s /usr/lib/firmware/postmarketos/qca/crbtfw21.tlv \
+		"$pkgdir/usr/lib/firmware/qca/perseus/crbtfw21.tlv"
 }
 
 sha512sums="
