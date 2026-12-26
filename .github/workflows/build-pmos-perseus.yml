@@ -237,6 +237,12 @@ jobs:
             sudo chmod -R u+rwX,go+rX "$PKG"
             echo "包目录文件数: $(find "$PKG" -name '*.apk' | wc -l)"
           fi
+          # abuild-keygen 用 umask 0007 生成私钥（owner pmos=12345，group abuild）。
+          # 缓存还原后属主变成 runner，且 other 无权限，pmos 就读不到私钥、签名会失败。
+          if [ -d "$AB" ]; then
+            sudo chown -R 12345:12345 "$AB"
+            sudo chmod -R u+rwX,g+rX "$AB"
+          fi
           mkdir -p "$KEYS"
           if ls "$AB"/*.pub >/dev/null 2>&1; then
             sudo cp "$AB"/*.pub "$KEYS"/
