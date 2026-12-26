@@ -71,6 +71,34 @@ echo '== 5. 上游 config sha512 长度'
 sha=$(grep -oE 'UPSTREAM_CFG_SHA512:-[0-9a-f]+' scripts/prepare-pmaports.sh | sed 's/.*:-//')
 if [ "${#sha}" -eq 128 ]; then ok "UPSTREAM_CFG_SHA512 长度 128"; else bad "UPSTREAM_CFG_SHA512 长度 ${#sha}"; fi
 
+echo '== 5b. perseus-tweaks 打包约束（对应两类真实构建失败）'
+APK=pmaports-overlay/device/testing/perseus-tweaks/APKBUILD
+if [ -f "$APK" ]; then
+  # 失败之一：abuild postcheck 报 Packages must not put anything under /lib
+  if grep -qE '\$pkgdir/lib/' "$APK"; then
+    bad "$APK 写入了 \$pkgdir/lib/（abuild 会拒绝，应改用 usr/lib）"
+  else
+    ok "$APK 未写入 \$pkgdir/lib/"
+  fi
+  # 符号链接目标必须是 /usr/lib 下的绝对路径，否则运行时解析不到
+  badlink=$(grep -oE '^\s*ln -s [^ ]+' "$APK" | awk '{print $3}' | grep -v '^/usr/lib/' || true)
+  if [ -n "$badlink" ]; then bad "$APK 有非 /usr/lib 的链接目标: $badlink"; else ok "$APK 链接目标均在 /usr/lib 下"; fi
+  # 固件兼容链接必须覆盖 DTS 使用的大小写路径
+  grep -q 'sdm845/Xiaomi/perseus' "$APK" && ok "$APK 覆盖 DTS 的 Xiaomi/perseus 路径" || bad "$APK 缺少 Xiaomi/perseus 兼容链接"
+  for p in qca/crbtfw21.tlv root-authorized_keys 60-perseus-sshd.conf; do
+    grep -q "$p" "$APK" && ok "$APK 含 $p" || bad "$APK 缺 $p"
+  done
+else
+  bad "缺少 $APK"
+fi
+
+echo '== 5c. 工作流缓存必须同时含 packages 与 abuild 密钥'
+if [ -f "$WF" ]; then
+  grep -q 'pmos-work/packages' "$WF" && ok '缓存含 packages' || bad '缓存缺 packages'
+  grep -q 'pmos-work/config_abuild' "$WF" && ok '缓存含 config_abuild（签名密钥）' || bad '缓存缺 config_abuild，会再次 UNTRUSTED signature'
+  grep -q 'config_apk_keys' "$WF" && ok '恢复后会把公钥补进 config_apk_keys' || bad '缺少公钥信任步骤'
+fi
+
 echo '== 6. 可选：对已存在的 config 跑 pmOS kconfig 检查'
 CFG=${PMAPORTS_DIR:-}/device/community/linux-postmarketos-qcom-sdm845/config-postmarketos-qcom-sdm845.aarch64
 PMB_SRC=${PMB_SRC:-}
