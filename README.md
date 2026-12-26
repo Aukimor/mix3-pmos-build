@@ -80,6 +80,12 @@ run `51856414428` 已成功（commit `9e75b866`）：
 上一版为 610,663,349 字节（582.4 MiB），artifact 压缩包只增加 22,187 字节。
 raw rootfs 的准确展开大小需要从 GitHub artifact 下载后再测量；当前 CI 已加入 `ls -lhL out` 与 `du --apparent-size` 诊断。
 
+## 驱动与固件补强
+
+对照 v26.06 的 perseus 与 beryllium 设备包后发现：perseus 的 nonfree-firmware 依赖原来没有显式带上 `firmware-xiaomi-perseus-sensors`。该子包包含 Perseus 专用的传感器校准、配置与 ACDB 文件；仅凭 `install_if` 不能保证被安装。
+
+后续构建补丁会把该传感器固件子包加入设备固件依赖，并提高设备包 pkgrel。当前已发布的 artifact 尚未包含这项补强；需等待新构建成功后再使用它验证传感器支持。
+
 ## 构建加速
 
 工作流缓存使用 pmbootstrap 实际的 Alpine 架构目录 `cache_ccache_aarch64`（不是内核目录名 `arm64`），

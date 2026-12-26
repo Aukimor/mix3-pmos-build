@@ -130,6 +130,35 @@ apkbuild.write_text(text)
 print("已更新 device-xiaomi-perseus APKBUILD 的 kernel-cmdline.conf sha512")
 PY
 
+# --- 设备包：显式安装 sensors 固件 ------------------------------------------
+python3 - "$DEV_DIR/APKBUILD" <<'PY'
+import re, sys
+from pathlib import Path
+
+apkbuild = Path(sys.argv[1])
+text = apkbuild.read_text()
+marker = '# 本地补丁: 显式安装 sensors 固件'
+
+if 'firmware-xiaomi-perseus-sensors' not in text:
+    old = '\t\tfirmware-xiaomi-perseus\n'
+    if old not in text:
+        raise SystemExit('设备 APKBUILD 的 nonfree_firmware 依赖里找不到 firmware-xiaomi-perseus')
+    text = text.replace(old, old + '\t\tfirmware-xiaomi-perseus-sensors\n', 1)
+
+m = re.search(r'^pkgrel=(\d+)$', text, re.M)
+if not m:
+    raise SystemExit('设备 APKBUILD 中找不到 pkgrel=')
+if not text.startswith(marker):
+    pkgrel_upstream = int(m.group(1))
+    text = marker + '\n' + text
+else:
+    pkgrel_upstream = int(m.group(1)) - 1
+
+text = re.sub(r'^pkgrel=\d+$', f'pkgrel={pkgrel_upstream + 1}', text, count=1, flags=re.M)
+apkbuild.write_text(text)
+print('已给 device-xiaomi-perseus 增加 firmware-xiaomi-perseus-sensors 依赖，pkgrel=' + str(pkgrel_upstream + 1))
+PY
+
 # --- 附加包 perseus-tweaks -------------------------------------------------
 OVERLAY_DIR=$(cd "$(dirname "$0")/.." && pwd)/pmaports-overlay/device/testing/perseus-tweaks
 [ -d "$OVERLAY_DIR" ] || die "缺少 overlay 包目录: $OVERLAY_DIR"

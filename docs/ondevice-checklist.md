@@ -125,6 +125,7 @@ doas apk add --no-cache dropbear       # 可选：第二通道，sshd 出问题�
 对应的私钥在本机 `/root/.ssh/mix3_pmos_ed25519`（刷机前需要拷到你的操作主机，或换成自己的公钥重新构建）。
 root 只允许公钥登录；需要时执行 `doas install -d -m 700 /root/.ssh && doas cp ~/.ssh/authorized_keys /root/.ssh/authorized_keys && doas chmod 600 /root/.ssh/authorized_keys`。
 `leijun` 关闭屏幕，`jinfan` 打开屏幕；控制台空闲 15 秒自动熄屏。
+新构建会显式安装 `firmware-xiaomi-perseus-sensors`，补齐传感器校准、配置与 ACDB 文件；此前镜像未显式依赖该子包。
 
 ## 8. 回滚
 

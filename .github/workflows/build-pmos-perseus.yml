@@ -216,6 +216,9 @@ jobs:
             echo
             if [ -f "$DIAG" ]; then cat "$DIAG"; else echo '(没有 diag.txt，说明断言步骤之前就失败了)'; fi
             echo
+            echo '### 设备固件依赖日志'
+            grep -E 'firmware-xiaomi-perseus-sensors|device-xiaomi-perseus-nonfree-firmware' "$RUNNER_TEMP/pmos-work/log.txt" 2>/dev/null | tail -n 30 || echo '(未找到匹配日志)'
+            echo
             echo '### 构建日志尾部'
             tail -n 60 "$RUNNER_TEMP/pmos-work/log.txt" 2>/dev/null || echo '(没有 log.txt)'
             echo
