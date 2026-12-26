@@ -207,31 +207,43 @@ jobs:
           echo "pkgver=$ver pkgrel=$rel"
           echo "key=kernel-${cfg_sha:0:24}-${ver}-r${rel}" >> "$GITHUB_OUTPUT"
 
-      - name: Restore kernel package
+      - name: Restore kernel package and abuild signing key
         uses: actions/cache@v4
         with:
           # pmbootstrap 的工作包目录：$WORK/packages/<channel>/<arch>/*.apk + APKINDEX
-          path: ${{ runner.temp }}/pmos-work/packages
+          # 必须连 config_abuild 一起缓存：abuild 签名密钥是每台 runner 随机生成的，
+          # 只缓存 apk 会导致下次构建拿不到对应公钥，报 UNTRUSTED signature。
+          path: |
+            ${{ runner.temp }}/pmos-work/packages
+            ${{ runner.temp }}/pmos-work/config_abuild
           # 只用精确 key：pmbootstrap 判定“已编译”只看 pkgver-pkgrel，不看内容；
           # 若用 restore-keys 回退到旧缓存，改过 config 但 pkgrel 未变时会误复用陈旧内核。
-          key: ${{ steps.kkey.outputs.key }}
+          # v2：首次引入密钥随包缓存，强制一次失效，避免复用无配套密钥的旧条目。
+          key: kernel-v2-${{ steps.kkey.outputs.key }}
 
-      # actions/cache 还原的 packages 目录有两个坑：
+      # 恢复的 packages 目录有两个坑：
       #   1. 属主是 runner 用户，而 chroot 内构建用户 pmos 是 UID 12345，
       #      会报 can't create .../packages/pmos/aarch64/xxx.apk: Permission denied；
-      #   2. 带着上次构建机生成的 APKINDEX.tar.gz，其签名来自那台 runner 的临时 abuild 私钥，
-      #      apk 会直接报 UNTRUSTED signature 并让 install 失败。
-      # 这里统一改属主并删掉索引，让 apk 按当前 key 重建。
-      - name: Fix package cache ownership and drop stale index
+      #   2. abuild 公钥必须出现在 config_apk_keys（挂载为 /etc/apk/keys），
+      #      否则缓存里的 apk 会被判为 UNTRUSTED signature。pmbootstrap 只在“首次生成密钥”
+      #      时才自动复制公钥，恢复密钥后需手动补这一份。
+      - name: Trust restored abuild key and fix package cache ownership
         run: |
           PKG="$RUNNER_TEMP/pmos-work/packages"
+          AB="$RUNNER_TEMP/pmos-work/config_abuild"
+          KEYS="$RUNNER_TEMP/pmos-work/config_apk_keys"
           if [ -d "$PKG" ]; then
-            # 先删索引：删完才 chown，否则目录属主变成 12345 且 go 无写权限，runner 删不掉
-            # （上一版就是这样静默失败的：find -delete 报错被 2>/dev/null 吞掉）
-            sudo find "$PKG" -name 'APKINDEX.tar.gz*' -exec rm -f {} + 2>/dev/null || true
             sudo chown -R 12345:12345 "$PKG"
             sudo chmod -R u+rwX,go+rX "$PKG"
-            echo '剩余索引文件：'; sudo find "$PKG" -name 'APKINDEX.tar.gz*' -print || true
+            echo "包目录文件数: $(find "$PKG" -name '*.apk' | wc -l)"
+          fi
+          mkdir -p "$KEYS"
+          if ls "$AB"/*.pub >/dev/null 2>&1; then
+            sudo cp "$AB"/*.pub "$KEYS"/
+            sudo chmod 644 "$KEYS"/*.pub
+            echo "已信任恢复的 abuild 公钥: $(cd "$AB" && ls *.pub | tr '\n' ' ')"
+          else
+            echo '没有恢复的 abuild 公钥（本次会重新生成密钥并重编内核）'
           fi
 
       # kernel-only：只编译内核包，验证内核改动，不重建 rootfs；
