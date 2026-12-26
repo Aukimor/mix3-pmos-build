@@ -2,7 +2,7 @@
 # 由仓库 scripts/prepare-pmaports.sh 复制进 pmaports 的 device/testing/ 后参与构建。
 pkgname=perseus-tweaks
 pkgver=1
-pkgrel=0
+pkgrel=1
 pkgdesc="Xiaomi MIX 3 conveniences: leijun/jinfan screen toggle, root key-only SSH"
 url="https://github.com/Aukimor/mix3-pmos-build"
 arch="all"
@@ -13,6 +13,7 @@ source="
 	jinfan
 	60-perseus-doas.conf
 	60-perseus-sshd.conf
+ 	root-authorized_keys
 "
 
 package() {
@@ -22,6 +23,23 @@ package() {
 		"$pkgdir"/etc/doas.d/60-perseus-doas.conf
 	install -Dm644 "$srcdir"/60-perseus-sshd.conf \
 		"$pkgdir"/etc/ssh/sshd_config.d/60-perseus-sshd.conf
+ 	install -Dm600 "$srcdir"/root-authorized_keys \
+ 		"$pkgdir"/root/.ssh/authorized_keys
+
+	# 7.1-rc1 的 perseus DTS 使用 .../sdm845/Xiaomi/perseus/... 作为固件路径，
+	# 而 v26.06 的 firmware-xiaomi-perseus 安装在 .../sdm845/perseus/...。
+	# 建立兼容链接，覆盖 modem/ADSP/CDSP/Venus/GPU/蓝牙/WiFi 查找。
+	install -d "$pkgdir/lib/firmware/qcom/sdm845/Xiaomi"
+	ln -s /lib/firmware/qcom/sdm845/perseus \
+		"$pkgdir/lib/firmware/qcom/sdm845/Xiaomi/perseus"
+	install -d "$pkgdir/lib/firmware/qca/sdm845/Xiaomi"
+	ln -s /lib/firmware/qca/perseus \
+		"$pkgdir/lib/firmware/qca/sdm845/Xiaomi/perseus"
+	install -d "$pkgdir/lib/firmware/qca/perseus"
+	ln -s /lib/firmware/postmarketos/qca/crbtfw21.tlv \
+		"$pkgdir/lib/firmware/qca/crbtfw21.tlv"
+	ln -s /lib/firmware/postmarketos/qca/crbtfw21.tlv \
+		"$pkgdir/lib/firmware/qca/perseus/crbtfw21.tlv"
 }
 
 sha512sums="
@@ -29,4 +47,5 @@ c6e4e7cc6624a573110e3b26628fd9e8470c49e0e256826b7e845cf04f4b4d04b863b724f56ee2c9
 f4db4d369fad16e5f264e0a608a4139ed7aafcfb8252b75849f766991a6bcbc284e5815be72a97d75a53f6cab64c4396a729839f66c5700e65074780d58385e3  jinfan
 b6e4e61dcf47bc8c0f746b4c3cc9787c73c7a7b74e0c80c65786ae5fbacf4c78bbf19a52ada98e251201d3386e5a931c01a58d6ac1e258271471bc992b0d3502  60-perseus-doas.conf
 7128155f63872d431a02c9ccae31d6f66fb3539a54767ccc216803292c65b66a4714459c4b11813ec6fb2d979351914422f8c0b38ed325f7c5daf07fb35a877a  60-perseus-sshd.conf
+f57966d16ad77d4761e3a86bfa67b2dfa19709c30acc15f9d553b46a347116b19588ec1e36a7e0cfb65295854656a2c9a659f6f7943995bf601eca25d35c9f07  root-authorized_keys
 "

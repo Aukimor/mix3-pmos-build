@@ -54,7 +54,7 @@ jobs:
         run: |
           if [ -n "${{ inputs.task }}" ]; then
             TASK="${{ inputs.task }}"
-          elif [ -f ci-trigger/kernel-only.marker ]; then
+          elif [ -f ci-trigger/kernel-only.marker ] && grep -q '^enabled' ci-trigger/kernel-only.marker; then
             TASK=kernel-only
           else
             TASK=full
