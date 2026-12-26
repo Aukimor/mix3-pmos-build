@@ -45,6 +45,23 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # 统一解析本次要做什么：
+      #   1. workflow_dispatch 时用 inputs.task
+      #   2. push 触发时看仓库里是否存在 ci-trigger/kernel-only.marker
+      #   3. 都没有则 full
+      - name: Resolve build task
+        id: task
+        run: |
+          if [ -n "${{ inputs.task }}" ]; then
+            TASK="${{ inputs.task }}"
+          elif [ -f ci-trigger/kernel-only.marker ]; then
+            TASK=kernel-only
+          else
+            TASK=full
+          fi
+          echo "resolved task: $TASK"
+          echo "task=$TASK" >> "$GITHUB_OUTPUT"
+
       - name: Install host dependencies
         run: |
           sudo apt-get update
@@ -189,7 +206,7 @@ jobs:
       # kernel-only：只编译内核包，验证内核改动，不重建 rootfs；
       # 也用于首次填充内核 APK 缓存。
       - name: Build kernel only
-        if: ${{ inputs.task == 'kernel-only' }}
+        if: ${{ steps.task.outputs.task == 'kernel-only' }}
         run: |
           cd "$RUNNER_TEMP/pmbootstrap"
           NPROC=$(nproc)
@@ -198,7 +215,7 @@ jobs:
           ls -lh "$RUNNER_TEMP/pmos-work/packages/v26.06/aarch64/" || true
 
       - name: Install (build boot.img + rootfs)
-        if: ${{ inputs.task != 'kernel-only' }}
+        if: ${{ steps.task.outputs.task != 'kernel-only' }}
         env:
           PMOS_PASSWORD: ${{ secrets.PMOS_PASSWORD }}
         run: |
@@ -213,7 +230,7 @@ jobs:
             --add musl-locales,musl-locales-lang,doas,perseus-tweaks
 
       - name: Export images
-        if: ${{ inputs.task != 'kernel-only' }}
+        if: ${{ steps.task.outputs.task != 'kernel-only' }}
         run: |
           cd "$RUNNER_TEMP/pmbootstrap"
           ./pmbootstrap.py export "$GITHUB_WORKSPACE/out"
@@ -221,7 +238,7 @@ jobs:
 
       # 先传产物再断言：断言失败时镜像仍然可下载，便于本地排查
       - name: Upload artifacts
-        if: ${{ inputs.task != 'kernel-only' }}
+        if: ${{ steps.task.outputs.task != 'kernel-only' }}
         uses: actions/upload-artifact@v4
         with:
           name: pmos-perseus-images-${{ github.sha }}
@@ -232,7 +249,7 @@ jobs:
           retention-days: 7
 
       - name: Assert Landlock is compiled into the kernel
-        if: ${{ inputs.task != 'kernel-only' }}
+        if: ${{ steps.task.outputs.task != 'kernel-only' }}
         run: |
           DIAG="$RUNNER_TEMP/diag.txt"
           PARSE="$RUNNER_TEMP/parse.txt"
@@ -265,6 +282,14 @@ jobs:
             echo
             echo '### 设备固件依赖日志'
             grep -E 'firmware-xiaomi-perseus-sensors|device-xiaomi-perseus-nonfree-firmware' "$RUNNER_TEMP/pmos-work/log.txt" 2>/dev/null | tail -n 30 || echo '(未找到匹配日志)'
+            echo
+            echo '### 错误行（从完整日志提取）'
+            grep -nE 'Error [0-9]|error:|ERROR:|fatal|undefined reference|No rule to make|Killed' \
+              "$RUNNER_TEMP/pmos-work/log.txt" 2>/dev/null | tail -n 40 || echo '(未找到错误行)'
+            echo
+            echo '### 内存 / OOM'
+            free -h || true
+            (sudo dmesg 2>/dev/null | grep -iE 'out of memory|killed process' | tail -n 5) || echo '(无 OOM 记录或无法读取 dmesg)'
             echo
             echo '### 构建日志尾部'
             tail -n 60 "$RUNNER_TEMP/pmos-work/log.txt" 2>/dev/null || echo '(没有 log.txt)'
