@@ -1,0 +1,5 @@
+#!/sbin/openrc-run
+description="Physical power key screen toggle (perseus)"
+command="/usr/bin/perseus-keyd"
+command_background="true"
+pidfile="/run/perseus-keyd.pid"

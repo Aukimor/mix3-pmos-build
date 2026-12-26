@@ -1,0 +1,9 @@
+#!/bin/sh
+# 构建期/安装期自动启用服务；systemd 与 openrc 都尝试，失败不阻塞。
+if command -v systemctl >/dev/null 2>&1; then
+  systemctl enable perseus-keyd.service >/dev/null 2>&1 || true
+fi
+if command -v rc-update >/dev/null 2>&1; then
+  rc-update add perseus-keyd default >/dev/null 2>&1 || true
+fi
+exit 0

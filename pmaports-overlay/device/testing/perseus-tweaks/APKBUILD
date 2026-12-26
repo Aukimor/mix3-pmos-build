@@ -2,18 +2,25 @@
 # 由仓库 scripts/prepare-pmaports.sh 复制进 pmaports 的 device/testing/ 后参与构建。
 pkgname=perseus-tweaks
 pkgver=1
-pkgrel=1
-pkgdesc="Xiaomi MIX 3 conveniences: leijun/jinfan screen toggle, root key-only SSH"
+pkgrel=2
+pkgdesc="Xiaomi MIX 3 conveniences: screen toggle, power-key blank, root key-only SSH"
 url="https://github.com/Aukimor/mix3-pmos-build"
 arch="all"
 license="MIT"
+depends="evtest"
+install="$pkgname.post-install"
 options="!check !strip !tracedeps"
 source="
 	leijun
 	jinfan
 	60-perseus-doas.conf
 	60-perseus-sshd.conf
- 	root-authorized_keys
+	root-authorized_keys
+	perseus-screen-toggle
+	perseus-keyd
+	perseus-keyd.service
+	perseus-keyd.initd
+	perseus-tweaks.post-install
 "
 
 package() {
@@ -36,11 +43,20 @@ package() {
 	install -d "$pkgdir/usr/lib/firmware/qca/sdm845/Xiaomi"
 	ln -s /usr/lib/firmware/qca/perseus \
 		"$pkgdir/usr/lib/firmware/qca/sdm845/Xiaomi/perseus"
-	install -d "$pkgdir/usr/lib/firmware/qca/perseus"
+	# 蓝牙 rampatch 只在 postmarketos/qca/ 下，驱动却找 qca/（以及 DTS 的 qca/sdm845/Xiaomi/perseus/），补软链。
 	ln -s /usr/lib/firmware/postmarketos/qca/crbtfw21.tlv \
 		"$pkgdir/usr/lib/firmware/qca/crbtfw21.tlv"
+	install -d "$pkgdir/usr/lib/firmware/qca/perseus"
 	ln -s /usr/lib/firmware/postmarketos/qca/crbtfw21.tlv \
 		"$pkgdir/usr/lib/firmware/qca/perseus/crbtfw21.tlv"
+
+	# 电源键切换熄屏/亮屏：evtest --grab 独占 pwrkey，避免内核 VT 把按键当唤醒。
+	install -Dm755 "$srcdir"/perseus-screen-toggle "$pkgdir"/usr/bin/perseus-screen-toggle
+	install -Dm755 "$srcdir"/perseus-keyd "$pkgdir"/usr/bin/perseus-keyd
+	install -Dm644 "$srcdir"/perseus-keyd.service \
+		"$pkgdir"/usr/lib/systemd/system/perseus-keyd.service
+	install -Dm755 "$srcdir"/perseus-keyd.initd \
+		"$pkgdir"/etc/init.d/perseus-keyd
 }
 
 sha512sums="
@@ -49,4 +65,9 @@ f4db4d369fad16e5f264e0a608a4139ed7aafcfb8252b75849f766991a6bcbc284e5815be72a97d7
 b6e4e61dcf47bc8c0f746b4c3cc9787c73c7a7b74e0c80c65786ae5fbacf4c78bbf19a52ada98e251201d3386e5a931c01a58d6ac1e258271471bc992b0d3502  60-perseus-doas.conf
 7128155f63872d431a02c9ccae31d6f66fb3539a54767ccc216803292c65b66a4714459c4b11813ec6fb2d979351914422f8c0b38ed325f7c5daf07fb35a877a  60-perseus-sshd.conf
 f57966d16ad77d4761e3a86bfa67b2dfa19709c30acc15f9d553b46a347116b19588ec1e36a7e0cfb65295854656a2c9a659f6f7943995bf601eca25d35c9f07  root-authorized_keys
+530bea79d7cd6dc4b01ab2b8190e13c8bb4d9815c74d783ef5584d5731cc3068684eb11fba57821010a1221fb92566180a430b38615502e8c5a8ecb2c43104a2  perseus-screen-toggle
+c03a5162134695b06ac6cbf0b4eebd520834e795ca149388ff5fc03a2d2411847543331a33e21ca2d55adde665a6f5fabb57771a57a4674028ce53c523f22dbd  perseus-keyd
+cbc4e890b3a9c00b9e4c52d685a54759a684d042165e690a8be80a51ba082ad475126caad968d7658d78464f559197012348d2e76f05d43f33db4e732f7976aa  perseus-keyd.service
+5355cc049f7152e8933145dcb0f7fcbf0ac7f93020dab9b46c3b440e7fd1c5085bc1b62c9dd3a1b0196a57e57ff1d1b155f0e6c1386855b43714a5f37f23984e  perseus-keyd.initd
+a942ee2467fd83fcac64f1c112828f735d5f55d0241b08056c471c6339477fd06dd5d9047a02f477c0093a79388fda7a0f10b4f9671163c1dcf05e62597ba875  perseus-tweaks.post-install
 "

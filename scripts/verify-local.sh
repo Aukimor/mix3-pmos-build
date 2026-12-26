@@ -85,6 +85,11 @@ if [ -f "$APK" ]; then
   if [ -n "$badlink" ]; then bad "$APK 有非 /usr/lib 的链接目标: $badlink"; else ok "$APK 链接目标均在 /usr/lib 下"; fi
   # 固件兼容链接必须覆盖 DTS 使用的大小写路径
   grep -q 'sdm845/Xiaomi/perseus' "$APK" && ok "$APK 覆盖 DTS 的 Xiaomi/perseus 路径" || bad "$APK 缺少 Xiaomi/perseus 兼容链接"
+  # 电源键服务：缺 evtest(--grab) 就退化成“任何按键都唤醒”，功能失效
+  grep -qE '^depends=".*evtest' "$APK" && ok "$APK 依赖 evtest" || bad "$APK 缺 evtest 依赖"
+  for p in perseus-keyd perseus-screen-toggle perseus-keyd.service; do
+    grep -q "$p" "$APK" && ok "$APK 含 $p" || bad "$APK 缺 $p"
+  done
   for p in qca/crbtfw21.tlv root-authorized_keys 60-perseus-sshd.conf; do
     grep -q "$p" "$APK" && ok "$APK 含 $p" || bad "$APK 缺 $p"
   done

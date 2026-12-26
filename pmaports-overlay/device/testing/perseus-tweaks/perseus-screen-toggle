@@ -1,0 +1,12 @@
+#!/bin/sh
+# 切换屏幕背光/blank 状态：0 = 亮，4 = FB_BLANK_POWERDOWN
+set -u
+v=4
+if [ -r /sys/class/graphics/fb0/blank ]; then
+  cur=$(cat /sys/class/graphics/fb0/blank 2>/dev/null || echo 0)
+  [ "$cur" = "0" ] && v=4 || v=0
+fi
+for f in /sys/class/graphics/fb*/blank; do
+  [ -w "$f" ] && printf '%s\n' "$v" > "$f" 2>/dev/null || true
+done
+exit 0

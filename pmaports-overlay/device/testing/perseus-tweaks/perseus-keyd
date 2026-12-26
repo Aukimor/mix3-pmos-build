@@ -1,0 +1,32 @@
+#!/bin/sh
+# 监听电源键（PMIC pm8941-pwrkey），短按切换熄屏/亮屏。
+# 用 evtest --grab 独占设备：否则内核 VT 会把任何按键当成“唤醒”，
+# 刚写下的 blank 会立刻被同一个按键撤销。
+set -u
+
+dev=""
+for n in /sys/class/input/event*/device/name; do
+  [ -r "$n" ] || continue
+  case "$(cat "$n" 2>/dev/null)" in
+    *pwrkey*)
+      dev="/dev/input/$(basename "$(dirname "$(dirname "$n")")")"
+      break
+      ;;
+  esac
+done
+
+if [ -z "$dev" ]; then
+  echo 'perseus-keyd: 找不到 pwrkey 输入设备' >&2
+  exit 1
+fi
+
+if ! command -v evtest >/dev/null 2>&1; then
+  echo 'perseus-keyd: 缺少 evtest' >&2
+  exit 1
+fi
+
+evtest --grab "$dev" 2>/dev/null | while IFS= read -r line; do
+  case "$line" in
+    *'code 116 (KEY_POWER), value 1'*) /usr/bin/perseus-screen-toggle ;;
+  esac
+done
