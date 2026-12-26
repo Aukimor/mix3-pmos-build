@@ -121,11 +121,16 @@ doas rc-update show | grep sshd        # 或 systemctl is-enabled sshd
 doas apk add --no-cache dropbear       # 可选：第二通道，sshd 出问题时救命
 ```
 
-当前增强版镜像的登录方式是：`user` 用户 + 仓库 `keys/authorized_keys` 里的公钥；
-对应的私钥在本机 `/root/.ssh/mix3_pmos_ed25519`（刷机前需要拷到你的操作主机，或换成自己的公钥重新构建）。
-root 只允许公钥登录；需要时执行 `doas install -d -m 700 /root/.ssh && doas cp ~/.ssh/authorized_keys /root/.ssh/authorized_keys && doas chmod 600 /root/.ssh/authorized_keys`。
+当前镜像（commit `fe48881a` 起）的登录方式：
+
+- `user` 用户：使用仓库 `keys/authorized_keys` 里的公钥登录。
+- `root` 用户：已把同一把公钥写入 `/root/.ssh/authorized_keys`，可直接 `ssh -i ~/.ssh/mix3_pmos_ed25519 root@172.16.42.1`（无需密码；`PermitRootLogin prohibit-password`）。
+- 对应私钥在本机 `/root/.ssh/mix3_pmos_ed25519`（刷机前需要拷到操作主机）。
+- `build` 时随机生成、未设 `PMOS_PASSWORD` 时的用户密码不可知；`doas` 询问密码时改用 root 登录即可。
+
 `leijun` 关闭屏幕，`jinfan` 打开屏幕；控制台空闲 15 秒自动熄屏。
-新构建会显式安装 `firmware-xiaomi-perseus-sensors`，补齐传感器校准、配置与 ACDB 文件；此前镜像未显式依赖该子包。
+`firmware-xiaomi-perseus-sensors` 已加入设备固件依赖（`95f45c02` 起）。
+`fe48881a` 起的镜像包含固件兼容符号链接：`/lib/firmware/qcom/sdm845/Xiaomi/perseus/` 指向小写 `perseus/`，`/lib/firmware/qca/sdm845/Xiaomi/perseus` 指向 `qca/perseus`，并补了 `qca/crbtfw21.tlv`、`qca/perseus/crbtfw21.tlv`。
 
 ## 8. 回滚
 
@@ -144,3 +149,5 @@ fastboot reboot
 - 别用长按电源键关机代替 `fastboot reboot`（见第 6 步）。
 - `otg=N`：perseus 的 OTG 主机模式不可用，别指望插 U 盘/键盘；USB 只走外设 gadget。
 - 屏幕脱胶时排线可能接触不良：把 SSH 当唯一可靠通道，屏幕只作辅助。
+- Windows 把 pmOS 的 USB NCM 识别成 Android ADB 接口（VID_18D1 PID_D001）：设备管理器里卸载对应 OPLUS/Google ADB 驱动后重新插线，让它按 NCM 重新枚举。
+- `ath10k_snoc` 已加载但 `ip link` 无 `wlan0`、`dmesg` 报 `Direct firmware load ... failed with error -2`：确认系统是否升级到 `fe48881a` 或更新镜像（该版修复了 `Xiaomi/perseus` 固件路径大小写）。

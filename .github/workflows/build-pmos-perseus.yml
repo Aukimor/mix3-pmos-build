@@ -275,8 +275,8 @@ jobs:
           PW="${PMOS_PASSWORD:-$(openssl rand -hex 16)}"
           NPROC=$(nproc)
           echo "build jobs: $NPROC"
-          # 本地包仓库索引已在上一步删除。用当前 runner 的 abuild key 重建一次，
-          # 这样缓存的 kernel apk 仍被认作“已编译”，既不复用他机的不可信签名，也不必重编内核。
+          # 恢复的 APKINDEX 由本次 runner 信任的 abuild key 签名，这里仅刷新一次描述时间；
+          # 若索引缺失，则用当前 runner 的 key 重建，缓存的 kernel apk 仍被认作“已编译”。
           ./pmbootstrap.py -y index || echo 'WARN: index 失败，继续尝试 install'
           ./pmbootstrap.py -y -j "$NPROC" install --password "$PW" \
             --add musl-locales,musl-locales-lang,doas,perseus-tweaks

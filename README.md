@@ -39,17 +39,17 @@ CI 形态见 `.github/workflows/build-pmos-perseus.yml`；上机步骤见 `docs/
 
 ## 已验证 / 未验证
 
-已验证（本机静态核对，2026-12-25）：
+已验证（截至 2026-12-26）：
 
 - 打补丁后的 config 通过 pmbootstrap 3.13.1 的 pmOS 社区 kconfig 检查（aarch64 / 7.1.0_rc1）。
-- 上游 config 只差 4 行即可满足该检查；补丁为纯文本替换，净减 44 字节。
-- v26.06 的 `device-xiaomi-perseus` 与 `firmware-xiaomi-perseus` 位于 `device/testing/`。
+- CI 完整构建成功：run `51913757088`（commit `666eeb41`），随后 run `51915293181`（commit `fe48881a`）验证了内核 APK 缓存复用（全程约 4.5 分钟），两轮 Landlock 编译断言均为 PASS。
+- 真机（2026-12-26，早期镜像 `95f45c02`）：USB NCM 枚举成功、`ssh user@172.16.42.1` 公钥登录成功、`/sys/kernel/security/lsm` 输出含 `landlock`。
+- 真机日志确认 `ath10k_snoc` 已加载，但 DTS 使用 `qcom/sdm845/Xiaomi/perseus/...`、`qca/sdm845/Xiaomi/perseus/...` 而固件包安装在小写 `perseus/`，导致 modem/蓝牙/Venus 固件加载 `error -2`；该问题已在 `fe48881a` 镜像中通过兼容符号链接修复。
+- 当前最新产物：artifact `pmos-perseus-images-fe48881adb2cfee4d5622ba8f00cb3be191f2ad3`，610,692,753 字节，含固件兼容链接、root 公钥、sensors 固件依赖。
 
-未验证（需要 arm64 主机 + 真机）：
+未验证：
 
-- 内核能否完整编译、DTB 是否产出。
-- boot.img 实际打包结果与 `fastboot boot` 启动。
-- USB 网卡、SSH、Landlock 在真机上的运行时表现。
+- `fe48881a` 这一版镜像尚未在真机上刷写验证：WiFi/蓝牙固件加载是否恢复、root 免密 SSH 是否可用均待上机确认。
 - 工作流 YAML 未用解析器校验（本机无 PyYAML），只做结构级检查。
 
 ## 登录凭据（三选一）
@@ -84,7 +84,7 @@ raw rootfs 的准确展开大小需要从 GitHub artifact 下载后再测量；�
 
 对照 v26.06 的 perseus 与 beryllium 设备包后发现：perseus 的 nonfree-firmware 依赖原来没有显式带上 `firmware-xiaomi-perseus-sensors`。该子包包含 Perseus 专用的传感器校准、配置与 ACDB 文件；仅凭 `install_if` 不能保证被安装。
 
-后续构建补丁会把该传感器固件子包加入设备固件依赖，并提高设备包 pkgrel。当前已发布的 artifact 尚未包含这项补强；需等待新构建成功后再使用它验证传感器支持。
+构建补丁已把该传感器固件子包加入设备固件依赖并提高设备包 pkgrel；`95f45c02` 起已包含，`fe48881a` 继续包含。
 
 ## 构建加速
 
@@ -109,6 +109,8 @@ raw rootfs 的准确展开大小需要从 GitHub artifact 下载后再测量；�
 - 工作流按「补丁后内核 config 的 sha512 + pkgver + pkgrel」做缓存 key，缓存 `$WORK/packages`。内核未改时，`install` 直接复用已编译的内核 apk，跳过约 60 分钟的编译。
 - `workflow_dispatch` 新增输入 `task`：`full`（默认，完整镜像）或 `kernel-only`（只编译内核包，不导出镜像、不跑 Landlock 断言）。kernel-only 也可用于首次填充内核缓存。
 - 注：首次配置缓存时仍会完整编译一次，此后同 key 的运行才能命中。
+- 缓存条目同时保存 `packages` 与 `config_abuild`（abuild 签名密钥，每台 runner 随机生成；key 前缀 `kernel-v2-`）。恢复后脚本会把 config_abuild 属主改为 UID 12345、把公钥复制进 `config_apk_keys`，避免 `UNTRUSTED signature`。
+- 2026-12-26 run `51915293181`（commit `fe48881a`）已验证缓存命中：未重新编译内核，约 4.5 分钟产出镜像。
 
 ## 刷机前静态自检
 

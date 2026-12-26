@@ -26,7 +26,7 @@ echo.
 echo   [1] 完整刷入   擦除 dtbo + 写入 boot + 写入 rootfs
 echo   [2] 仅临时启动 不写任何分区，只做验证
 echo   [3] 回滚原厂   用原厂 boot.img 和 dtbo.img 恢复
-echo   [4] 重新扫描   重新查找镜���和 fastboot
+echo   [4] 重新扫描   重新查找镜像和 fastboot
 echo   [5] 退出
 echo.
 set "PICK="
