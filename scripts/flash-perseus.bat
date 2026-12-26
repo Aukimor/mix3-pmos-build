@@ -1,6 +1,7 @@
 @echo off
+chcp 65001 >nul
 setlocal EnableExtensions
-title MIX 3 (perseus) postmarketOS flasher
+title MIX 3（perseus）postmarketOS 刷机工具
 cd /d "%~dp0"
 
 set "IMG_DIR="
@@ -11,95 +12,95 @@ set "RC=0"
 
 cls
 call :banner
-call :locate_fastboot
+call :find_fastboot
 if errorlevel 1 goto :quit
-call :locate_images
+call :find_images
 if errorlevel 1 goto :quit
 
 :menu
 cls
 call :banner
-echo  Images   : %IMG_DIR%
-echo  Fastboot : %FASTBOOT%
+echo  镜像目录 : %IMG_DIR%
+echo  fastboot : %FASTBOOT%
 echo.
-echo   [1] Flash full image    (erase dtbo + flash boot + flash userdata)
-echo   [2] Temporary boot only (no partition is written)
-echo   [3] Roll back to stock  (stock boot.img + dtbo.img)
-echo   [4] Re-scan images and fastboot
-echo   [5] Exit
+echo   [1] 完整刷入   擦除 dtbo + 写入 boot + 写入 rootfs
+echo   [2] 仅临时启动 不写任何分区，只做验证
+echo   [3] 回滚原厂   用原厂 boot.img 和 dtbo.img 恢复
+echo   [4] 重新扫描   重新查找镜���和 fastboot
+echo   [5] 退出
 echo.
 set "PICK="
-set /p "PICK=Select 1-5 then Enter: "
+set /p "PICK=请输入 1-5 后回车: "
 if "%PICK%"=="1" goto :flash_full
 if "%PICK%"=="2" goto :temp_boot
 if "%PICK%"=="3" goto :rollback
 if "%PICK%"=="4" goto :rescan
 if "%PICK%"=="5" goto :quit
 echo.
-echo  Invalid choice. Try again.
+echo  输入无效，请重新选择。
 timeout /t 2 /nobreak >nul
 goto :menu
 
 :rescan
-call :locate_fastboot
-call :locate_images
+call :find_fastboot
+call :find_images
 goto :menu
 
 :flash_full
 call :need_device
 if errorlevel 1 goto :menu
 echo.
-echo  WARNING: flashing userdata ERASES all Android data.
-echo  Keep your stock boot.img and dtbo.img so you can roll back.
+echo  警告：写入 userdata 会清空手机上全部 Android 数据。
+echo  请先确认你手上有原厂 boot.img 和 dtbo.img 用于回滚。
 echo.
 set "ANS="
-set /p "ANS=Boot the image once from memory for a preflight check? [Y/n]: "
+set /p "ANS=是否先临时启动一次做验证？[Y/n]: "
 if /i "%ANS%"=="n" goto :do_flash
 echo.
-echo  Booting %BOOT% from memory. No partition is written.
+echo  正在从内存临时启动 %BOOT%，不写入任何分区。
 "%FASTBOOT%" boot "%BOOT%"
-if errorlevel 1 goto :temp_boot_failed
+if errorlevel 1 goto :temp_failed
 echo.
-echo  The phone should now run postmarketOS.
-echo  Check USB networking and SSH: phone 172.16.42.1, user 'user'.
-echo  Inside the phone run: cat /sys/kernel/security/lsm
+echo  手机现在应该进入了 postmarketOS。
+echo  USB 网络：手机 172.16.42.1，用户名 user。
+echo  在手机里执行 cat /sys/kernel/security/lsm 可检查 landlock。
 echo.
 set "ANS="
-set /p "ANS=Did the temporary boot pass? [y/N]: "
+set /p "ANS=临时启动是否正常？[y/N]: "
 if /i not "%ANS%"=="y" goto :abort
 echo.
-echo  Phone is in postmarketOS now, not fastboot.
-echo  Power it off, then hold Volume Down + Power to return to fastboot.
+echo  手机当前在 postmarketOS 里，不在 fastboot。
+echo  请关机后按住 音量下 + 电源 重新进入 fastboot。
 pause
 call :need_device
 if errorlevel 1 goto :menu
 
 :do_flash
 echo.
-echo  About to run:
+echo  即将执行：
 echo     fastboot erase dtbo
 echo     fastboot flash boot boot.img
 echo     fastboot -S 64M flash userdata xiaomi-perseus.img
 echo     fastboot reboot
 echo.
 set "CONFIRM="
-set /p "CONFIRM=Type FLASH PERSEUS to continue: "
+set /p "CONFIRM=请输入 FLASH PERSEUS 确认继续: "
 if not "%CONFIRM%"=="FLASH PERSEUS" goto :abort
 echo.
-echo  Erasing dtbo ...
+echo  正在擦除 dtbo ...
 "%FASTBOOT%" erase dtbo
 if errorlevel 1 goto :flash_failed
-echo  Flashing boot ...
+echo  正在写入 boot ...
 "%FASTBOOT%" flash boot "%BOOT%"
 if errorlevel 1 goto :flash_failed
-echo  Flashing rootfs, this takes a few minutes ...
+echo  正在写入 rootfs，需要几分钟 ...
 "%FASTBOOT%" -S 64M flash userdata "%ROOTFS%"
 if errorlevel 1 goto :flash_failed
-echo  Rebooting ...
+echo  正在重启 ...
 "%FASTBOOT%" reboot
 if errorlevel 1 goto :flash_failed
 echo.
-echo  Done. After it boots: ssh -i <your-key> user@172.16.42.1
+echo  刷机完成。开机后连接：ssh -i 你的私钥 user@172.16.42.1
 echo.
 pause
 goto :menu
@@ -108,28 +109,29 @@ goto :menu
 call :need_device
 if errorlevel 1 goto :menu
 echo.
-echo  Booting %BOOT% from memory. No partition is written.
+echo  正在从内存临时启动 %BOOT%，不写入任何分区。
 "%FASTBOOT%" boot "%BOOT%"
-if errorlevel 1 goto :temp_boot_failed
+if errorlevel 1 goto :temp_failed
 echo.
-echo  The phone should now run postmarketOS.
-echo  Phone 172.16.42.1, user 'user'. Check: cat /sys/kernel/security/lsm
+echo  手机现在应该进入了 postmarketOS。
+echo  USB 网络：手机 172.16.42.1，用户名 user。
+echo  在手机里执行 cat /sys/kernel/security/lsm 可检查 landlock。
 echo.
 pause
 goto :menu
 
 :rollback
 echo.
-echo  Rolling back needs your stock boot.img and dtbo.img.
+echo  回滚需要你手上有原厂的 boot.img 和 dtbo.img。
 set "SB="
-set /p "SB=Path to stock boot.img: "
+set /p "SB=原厂 boot.img 的完整路径: "
 if not exist "%SB%" goto :rollback_missing
 set "SD="
-set /p "SD=Path to stock dtbo.img: "
+set /p "SD=原厂 dtbo.img 的完整路径: "
 if not exist "%SD%" goto :rollback_missing
 echo.
 set "CONFIRM="
-set /p "CONFIRM=Type ROLLBACK to continue: "
+set /p "CONFIRM=请输入 ROLLBACK 确认继续: "
 if not "%CONFIRM%"=="ROLLBACK" goto :abort
 call :need_device
 if errorlevel 1 goto :menu
@@ -139,104 +141,104 @@ if errorlevel 1 goto :flash_failed
 if errorlevel 1 goto :flash_failed
 "%FASTBOOT%" reboot
 echo.
-echo  Stock images restored.
+echo  原厂镜像已恢复。
 pause
 goto :menu
 
 :rollback_missing
 echo.
-echo  File not found. Nothing was flashed.
+echo  文件不存在，未执行任何写入。
 pause
 goto :menu
 
 :abort
 echo.
-echo  Stopped. No partition was flashed.
+echo  已取消，未写入任何分区。
 pause
 goto :menu
 
-:temp_boot_failed
+:temp_failed
 echo.
-echo  ERROR: temporary boot failed. Nothing was written.
+echo  错误：临时启动失败，未写入任何分区。
 pause
 goto :menu
 
 :flash_failed
 echo.
-echo  ERROR: a fastboot command failed. Stop and check the phone.
-echo  Roll back with option [3] using your stock boot.img and dtbo.img.
+echo  错误：fastboot 命令执行失败，请检查手机状态。
+echo  可用菜单 [3] 配合原厂镜像回滚。
 pause
 goto :menu
 
 :quit
 echo.
-echo  Exit.
+echo  已退出。
 pause
 endlocal
 exit /b %RC%
 
 :banner
 echo ============================================================
-echo   MIX 3 / perseus  postmarketOS flasher
+echo   MIX 3 / perseus  postmarketOS 刷机工具
 echo ============================================================
 echo.
 goto :eof
 
-:locate_fastboot
+:find_fastboot
 set "FASTBOOT="
 where fastboot.exe >nul 2>&1
 if not errorlevel 1 set "FASTBOOT=fastboot.exe"
-if defined FASTBOOT goto :lf_ok
+if defined FASTBOOT goto :ff_ok
 if exist "%CD%\platform-tools\fastboot.exe" set "FASTBOOT=%CD%\platform-tools\fastboot.exe"
-if defined FASTBOOT goto :lf_ok
+if defined FASTBOOT goto :ff_ok
 if exist "C:\platform-tools\fastboot.exe" set "FASTBOOT=C:\platform-tools\fastboot.exe"
-if defined FASTBOOT goto :lf_ok
+if defined FASTBOOT goto :ff_ok
 if exist "%LOCALAPPDATA%\Android\Sdk\platform-tools\fastboot.exe" set "FASTBOOT=%LOCALAPPDATA%\Android\Sdk\platform-tools\fastboot.exe"
-if defined FASTBOOT goto :lf_ok
+if defined FASTBOOT goto :ff_ok
 echo.
-echo  fastboot.exe was not found automatically.
-echo  Install Android Platform-Tools, or type the full path to fastboot.exe.
-echo  Press Enter with an empty value to search again.
+echo  没有自动找到 fastboot.exe。
+echo  请安装 Android Platform-Tools，或直接输入 fastboot.exe 的完整路径。
+echo  直接回车则重新搜索。
 set "P="
-set /p "P=fastboot.exe path: "
-if not defined P goto :lf_retry
+set /p "P=fastboot.exe 路径: "
+if not defined P goto :ff_retry
 if exist "%P%" set "FASTBOOT=%P%"
-if defined FASTBOOT goto :lf_ok
-echo  That path does not exist.
-:lf_retry
-echo  Searching again, press Ctrl+C to abort.
+if defined FASTBOOT goto :ff_ok
+echo  该路径不存在。
+:ff_retry
+echo  正在重新搜索，按 Ctrl+C 可中止。
 timeout /t 2 /nobreak >nul
-goto :locate_fastboot
-:lf_ok
+goto :find_fastboot
+:ff_ok
 "%FASTBOOT%" --version >nul 2>&1
-if errorlevel 1 goto :lf_bad
+if errorlevel 1 goto :ff_bad
 exit /b 0
-:lf_bad
+:ff_bad
 echo.
-echo  ERROR: %FASTBOOT% cannot be executed.
+echo  错误：%FASTBOOT% 无法执行。
 exit /b 1
 
-:locate_images
-if defined IMG_DIR if exist "%IMG_DIR%\boot.img" if exist "%IMG_DIR%\xiaomi-perseus.img" goto :li_ok
+:find_images
+if defined IMG_DIR if exist "%IMG_DIR%\boot.img" if exist "%IMG_DIR%\xiaomi-perseus.img" goto :fi_ok
 set "IMG_DIR="
 if exist "boot.img" if exist "xiaomi-perseus.img" set "IMG_DIR=%CD%"
 if not defined IMG_DIR if exist "out\boot.img" if exist "out\xiaomi-perseus.img" set "IMG_DIR=%CD%\out"
-if not defined IMG_DIR for /r "%CD%" %%F in (boot.img) do call :li_try "%%~dpF"
-if defined IMG_DIR goto :li_ok
+if not defined IMG_DIR for /r "%CD%" %%F in (boot.img) do call :fi_try "%%~dpF"
+if defined IMG_DIR goto :fi_ok
 echo.
-echo  boot.img and xiaomi-perseus.img were not found.
-echo  Extract the artifact zip first, then either put this .bat next to the
-echo  two .img files, or type the folder that contains them below.
+echo  没有找到 boot.img 和 xiaomi-perseus.img。
+echo  请先解压下载的压缩包，然后把本脚本放到这两个文件旁边，
+echo  或者在下面输入它们所在的文件夹路径。
 set "P="
-set /p "P=Image folder: "
+set /p "P=镜像文件夹: "
 if not defined P exit /b 1
 set "IMG_DIR=%P%"
-goto :locate_images
-:li_try
+goto :find_images
+:fi_try
 if defined IMG_DIR goto :eof
 if exist "%~1xiaomi-perseus.img" set "IMG_DIR=%~1"
 goto :eof
-:li_ok
+:fi_ok
 set "BOOT=%IMG_DIR%\boot.img"
 set "ROOTFS=%IMG_DIR%\xiaomi-perseus.img"
 exit /b 0
@@ -250,9 +252,8 @@ exit /b 0
 
 :wait_device
 echo.
-echo  Put the phone into fastboot mode: power off, hold Volume Down + Power,
-echo  then connect the USB cable.
-echo  Waiting for device ...
+echo  请让手机进入 fastboot：关机后按住 音量下 + 电源，然后插上数据线。
+echo  正在等待设备 ...
 set /a WAIT=0
 :wait_loop
 set "DEVLINE="
@@ -264,15 +265,15 @@ timeout /t 2 /nobreak >nul
 goto :wait_loop
 :wait_timeout
 echo.
-echo  No fastboot device after 60 seconds.
-echo  Check the cable, try a USB 2.0 port, confirm the fastboot screen.
+echo  60 秒内没有检测到 fastboot 设备。
+echo  请检查数据线、换一个 USB 2.0 接口，确认手机停在 fastboot 界面。
 set "ANS="
-set /p "ANS=Keep waiting? [Y/n]: "
+set /p "ANS=继续等待？[Y/n]: "
 if /i "%ANS%"=="n" exit /b 1
 set /a WAIT=0
 goto :wait_loop
 :wait_ok
-echo  Device found: %DEVLINE%
+echo  已检测到设备：%DEVLINE%
 exit /b 0
 
 :verify_device
@@ -282,17 +283,17 @@ if not defined PRODOK goto :vd_wrong
 set "UNLOCKOK="
 for /f "usebackq delims=" %%L in (`"%FASTBOOT%" oem device-info 2^>^&1`) do echo %%L | findstr /i /c:"unlocked: true" >nul && set "UNLOCKOK=1"
 if not defined UNLOCKOK goto :vd_locked
-echo  Target verified: perseus, bootloader unlocked.
+echo  设备校验通过：perseus，bootloader 已解锁。
 exit /b 0
 :vd_wrong
 echo.
-echo  ERROR: this device is not a Xiaomi MIX 3 (perseus). Nothing was flashed.
+echo  错误：当前设备不是小米 MIX 3（perseus），未写入任何分区。
 pause
 exit /b 1
 :vd_locked
 echo.
-echo  ERROR: bootloader is not confirmed unlocked. Nothing was flashed.
-echo  Run: "%FASTBOOT%" oem device-info
+echo  错误：bootloader 未确认解锁，未写入任何分区。
+echo  可执行 "%FASTBOOT%" oem device-info 查看状态。
 pause
 exit /b 1
 
