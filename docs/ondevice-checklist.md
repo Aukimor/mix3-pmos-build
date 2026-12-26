@@ -10,11 +10,11 @@
 
 ### Windows 一键刷入脚本
 
-仓库提供 [`scripts/flash-perseus.ps1`](../scripts/flash-perseus.ps1) 和双击入口 [`scripts/flash-perseus.cmd`](../scripts/flash-perseus.cmd)。
+仓库提供 [`scripts/flash-perseus.ps1`](../scripts/flash-perseus.ps1) 和双击入口 [`scripts/flash-perseus.bat`](../scripts/flash-perseus.bat)（旧入口 `flash-perseus.cmd` 也保留）。
 
 1. 安装 Android Platform-Tools（`fastboot.exe` 在 PATH 中）。
 2. 下载并解压 artifact，放到仓库目录或其子目录（脚本会递归找 `boot.img` 和 `xiaomi-perseus.img`）。
-3. 手机进入 fastboot，双击 `scripts\flash-perseus.cmd`。
+3. 手机进入 fastboot，双击 `scripts\flash-perseus.bat`。
 4. 脚本会校验 `perseus`、bootloader 解锁状态，可选先 `fastboot boot` 临时启动验证；
    临时启动后手机会进入 pmOS，脚本会提示你重新进入 fastboot 再继续。
 5. 输入 `FLASH PERSEUS` 后执行 `erase dtbo`、`flash boot`、`flash userdata`、`reboot`。

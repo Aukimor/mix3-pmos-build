@@ -87,11 +87,11 @@ raw rootfs 的准确展开大小需要从 GitHub artifact 下载后再测量；�
 所以之前几轮主要是冷编译；这次修正只影响后续运行。
 ## Windows 一键刷入
 
-脚本：[`scripts/flash-perseus.ps1`](scripts/flash-perseus.ps1)，双击入口：[`scripts/flash-perseus.cmd`](scripts/flash-perseus.cmd)。
+脚本：[`scripts/flash-perseus.ps1`](scripts/flash-perseus.ps1)，双击入口：[`scripts/flash-perseus.bat`](scripts/flash-perseus.bat)（兼容旧入口 `flash-perseus.cmd`）。
 
 1. 下载 artifact zip 并解压到仓库目录或其子目录；
 2. 确保 `fastboot.exe` 在 PATH 中；
-3. 手机进入 fastboot，双击 `scripts\flash-perseus.cmd`；
+3. 手机进入 fastboot，双击 `scripts\flash-perseus.bat`；
 4. 脚本校验 perseus + 解锁状态，可选临时 `fastboot boot` 验证；
 5. 临时启动验证后需要手动让手机重新进入 fastboot，脚本再继续；
 6. 输入 `FLASH PERSEUS` 确认后执行 `erase dtbo`、`flash boot`、`flash userdata`、`reboot`。
