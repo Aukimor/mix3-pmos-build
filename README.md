@@ -104,3 +104,16 @@ raw rootfs 的准确展开大小需要从 GitHub artifact 下载后再测量；�
 
 参数：`-ImageDir`、`-Fastboot`、`-SkipTempBoot`、`-SkipDtboErase`。
 完整流程见 [docs/ondevice-checklist.md](docs/ondevice-checklist.md)。
+## 内核 APK 缓存与 kernel-only 构建
+
+- 工作流按「补丁后内核 config 的 sha512 + pkgver + pkgrel」做缓存 key，缓存 `$WORK/packages`。内核未改时，`install` 直接复用已编译的内核 apk，跳过约 60 分钟的编译。
+- `workflow_dispatch` 新增输入 `task`：`full`（默认，完整镜像）或 `kernel-only`（只编译内核包，不导出镜像、不跑 Landlock 断言）。kernel-only 也可用于首次填充内核缓存。
+- 注：首次配置缓存时仍会完整编译一次，此后同 key 的运行才能命中。
+
+## 刷机前静态自检
+
+解压 artifact 后、进 fastboot 之前，可在电脑上跑：
+
+    bash scripts/precheck-images.sh <解压目录>
+
+检查 boot.img 头、大小、内嵌 Landlock 断言、DTB 标识、rootfs 文件类型与 dtbs 是否存在。纯只读，不连手机。

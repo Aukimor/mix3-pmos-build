@@ -55,16 +55,40 @@ def gunzip_at(blob, offset, limit=256 * 1024 * 1024):
         return None
 
 
+def try_extract(data):
+    """在 data 里找若干 IKCFG_ST…IKCFG_ED 配对并尝试解压，返回 None 或 config 文本。"""
+    pos = 0
+    while True:
+        start = data.find(MARK_ST, pos)
+        if start < 0:
+            return None
+        end = data.find(MARK_ED, start + len(MARK_ST))
+        if end < 0:
+            return None
+        payload = data[start + len(MARK_ST):end]
+        if payload[:3] == b"\x1f\x8b\x08":
+            try:
+                text = gzip.GzipFile(fileobj=io.BytesIO(payload)).read().decode("utf-8", "replace")
+            except OSError:
+                text = None
+            if text and "CONFIG_" in text:
+                return text
+        pos = start + 1
+
+
 def find_config(blob):
     """返回 (config 文本, 说明)；找不到返回 (None, 诊断列表)。"""
     notes = []
 
-    # 1) 明文
+    # 1) 明文区域里的 IKCFG_ST（真 kernel 的 config 包在 gzip 里，所以要先验证负载是不是 gzip）
     if MARK_ST in blob:
         notes.append("明文命中 IKCFG_ST")
-        return extract(blob), notes
+        text = try_extract(blob)
+        if text is not None:
+            return text, notes
+        notes.append("明文命中的 IKCFG 负载不是有效 gzip（可能是压缩流里的巧合字节），继续扫描内嵌压缩流")
 
-    notes.append(f"明文未命中 IKCFG_ST（文件 {len(blob)} 字节）")
+    notes.append(f"明文未命中可用 IKCFG_ST（文件 {len(blob)} 字节）")
 
     # 2) 找内嵌 gzip 流（0x1f 0x8b 0x08）逐个尝试
     magic = b"\x1f\x8b\x08"
@@ -85,28 +109,20 @@ def find_config(blob):
             continue
         notes.append(f"gzip@{off} 解压成功，得到 {len(data)} 字节")
         if MARK_ST in data:
-            notes.append(f"gzip@{off} 解压后命中 IKCFG_ST")
-            return extract(data), notes
+            text = try_extract(data)
+            if text is not None:
+                notes.append(f"gzip@{off} 解压后命中 IKCFG_ST")
+                return text, notes
         # 有的打包会再套一层
         inner = gunzip_at(data, 0)
         if inner and MARK_ST in inner:
-            notes.append(f"gzip@{off} 解压后再次解压命中 IKCFG_ST")
-            return extract(inner), notes
+            text = try_extract(inner)
+            if text is not None:
+                notes.append(f"gzip@{off} 解压后再次解压命中 IKCFG_ST")
+                return text, notes
 
     notes.append("所有候选都未命中 IKCFG_ST：内核可能没开 CONFIG_IKCONFIG")
     return None, notes
-
-
-def extract(data):
-    start = data.find(MARK_ST)
-    end = data.find(MARK_ED, start)
-    if end < 0:
-        raise SystemExit("找到 IKCFG_ST 但缺少 IKCFG_ED")
-    payload = data[start + len(MARK_ST):end]
-    try:
-        return gzip.GzipFile(fileobj=io.BytesIO(payload)).read().decode("utf-8", "replace")
-    except OSError as exc:
-        raise SystemExit(f"内嵌 config 解压失败: {exc}") from exc
 
 
 def main():

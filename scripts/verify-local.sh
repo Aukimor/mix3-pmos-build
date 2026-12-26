@@ -29,7 +29,10 @@ if [ -f "$WF" ]; then
   for key in '^on:' '^jobs:' '^  build:' 'runs-on: ubuntu-24.04-arm'; do
     grep -qE "$key" "$WF" && ok "$WF 含 $key" || bad "$WF 缺 $key"
   done
-  if grep -qE 'inputs\.' "$WF"; then bad "$WF 使用了 inputs.（会被日志回显）"; else ok "$WF 不引用 inputs."; fi
+  # 非敏感选项（inputs.task）允许；其它 inputs.* 一律拦下，敏感值只能走 secrets.
+  non_task_inputs=$(grep -oE 'inputs\.[A-Za-z_]+' "$WF" | sort -u | grep -v '^inputs\.task$' || true)
+  if [ -n "$non_task_inputs" ]; then bad "$WF 引用了非预期 inputs: $non_task_inputs"; else ok "$WF 仅使用 inputs.task（非敏感）"; fi
+  if grep -qE 'inputs\.[A-Za-z_]+.*(PASSWORD|PUBKEY)' "$WF"; then bad "$WF 从 inputs 取敏感值"; else ok "$WF 敏感值只来自 secrets"; fi
   if grep -qE 'secrets\.[A-Z_]+' "$WF"; then ok "$WF 通过 secrets. 取敏感值"; else bad "$WF 未使用 secrets."; fi
   # 不允许把密码写进日志或命令行回显
   # 只拦真正的变量展开（echo "$PW" / echo "${PMOS_PASSWORD}"），不拦提到变量名的提示文案

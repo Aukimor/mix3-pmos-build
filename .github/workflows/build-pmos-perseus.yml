@@ -5,6 +5,12 @@ name: build-pmos-perseus
 
 on:
   workflow_dispatch:
+    inputs:
+      task:
+        description: 'full = 完整镜像；kernel-only = 只编内核包（快速验证内核改动）'
+        type: choice
+        options: [full, kernel-only]
+        default: full
   push:
     tags:
       - 'v*'
@@ -157,11 +163,49 @@ jobs:
           restore-keys: |
             pmos-${{ env.PMAPORTS_COMMIT }}-${{ env.PMBOOTSTRAP_COMMIT }}-
 
+      # 内核 APK 缓存：key 由补丁后的内核 config sha512 + pkgver + pkgrel 决定。
+      # 内核未改时直接复用已编译的 apk，跳过最耗时的内核编译（约 60 分钟）。
+      - name: Compute kernel cache key
+        id: kkey
+        run: |
+          CFG="$RUNNER_TEMP/pmaports/device/community/$KERNEL_PKG/config-$KERNEL_PKG.aarch64"
+          ABUILD="$RUNNER_TEMP/pmaports/device/community/$KERNEL_PKG/APKBUILD"
+          cfg_sha=$(sha512sum "$CFG" | awk '{print $1}')
+          ver=$(grep -m1 '^pkgver=' "$ABUILD" | cut -d= -f2)
+          rel=$(grep -m1 '^pkgrel=' "$ABUILD" | cut -d= -f2)
+          echo "cfg_sha=$cfg_sha"
+          echo "pkgver=$ver pkgrel=$rel"
+          echo "key=kernel-${cfg_sha:0:24}-${ver}-r${rel}" >> "$GITHUB_OUTPUT"
+
+      - name: Restore kernel package
+        uses: actions/cache@v4
+        with:
+          # pmbootstrap 的工作包目录：$WORK/packages/<channel>/<arch>/*.apk + APKINDEX
+          path: ${{ runner.temp }}/pmos-work/packages
+          # 只用精确 key：pmbootstrap 判定“已编译”只看 pkgver-pkgrel，不看内容；
+          # 若用 restore-keys 回退到旧缓存，改过 config 但 pkgrel 未变时会误复用陈旧内核。
+          key: ${{ steps.kkey.outputs.key }}
+
+      # kernel-only：只编译内核包，验证内核改动，不重建 rootfs；
+      # 也用于首次填充内核 APK 缓存。
+      - name: Build kernel only
+        if: ${{ inputs.task == 'kernel-only' }}
+        run: |
+          cd "$RUNNER_TEMP/pmbootstrap"
+          NPROC=$(nproc)
+          echo "build jobs: $NPROC"
+          ./pmbootstrap.py -y -j "$NPROC" build "$KERNEL_PKG"
+          ls -lh "$RUNNER_TEMP/pmos-work/packages/v26.06/aarch64/" || true
+
       - name: Install (build boot.img + rootfs)
+        if: ${{ inputs.task != 'kernel-only' }}
         env:
           PMOS_PASSWORD: ${{ secrets.PMOS_PASSWORD }}
         run: |
           cd "$RUNNER_TEMP/pmbootstrap"
+          # 若内核 APK 已从缓存复用，跳过重编（pmbootstrap 自带 up-to-date 检测，
+          # 这里额外打印真相便于核对缓存是否命中）
+          ls -lh "$RUNNER_TEMP/pmos-work/packages/v26.06/aarch64/" 2>/dev/null || echo '本地包目录为空（首次构建）'
           PW="${PMOS_PASSWORD:-$(openssl rand -hex 16)}"
           NPROC=$(nproc)
           echo "build jobs: $NPROC"
@@ -169,6 +213,7 @@ jobs:
             --add musl-locales,musl-locales-lang,doas,perseus-tweaks
 
       - name: Export images
+        if: ${{ inputs.task != 'kernel-only' }}
         run: |
           cd "$RUNNER_TEMP/pmbootstrap"
           ./pmbootstrap.py export "$GITHUB_WORKSPACE/out"
@@ -176,6 +221,7 @@ jobs:
 
       # 先传产物再断言：断言失败时镜像仍然可下载，便于本地排查
       - name: Upload artifacts
+        if: ${{ inputs.task != 'kernel-only' }}
         uses: actions/upload-artifact@v4
         with:
           name: pmos-perseus-images-${{ github.sha }}
@@ -186,6 +232,7 @@ jobs:
           retention-days: 7
 
       - name: Assert Landlock is compiled into the kernel
+        if: ${{ inputs.task != 'kernel-only' }}
         run: |
           DIAG="$RUNNER_TEMP/diag.txt"
           PARSE="$RUNNER_TEMP/parse.txt"
