@@ -133,6 +133,13 @@ if grep -q "consoleblank=15" "$CMDLINE"; then
 else
   printf "consoleblank=15\n" >> "$CMDLINE"
   echo "已在 kernel-cmdline.conf 追加 consoleblank=15"
+
+if grep -q "loglevel=3" "$CMDLINE"; then
+  echo "kernel-cmdline.conf 已含 loglevel=3"
+else
+  printf "loglevel=3\n" >> "$CMDLINE"
+  echo "已在 kernel-cmdline.conf 追加 loglevel=3"
+fi
 fi
 
 cmdline_sha=$(sha512sum "$CMDLINE" | awk '{print $1}')
@@ -198,3 +205,14 @@ chmod 644 "$CHG_DEST"/*
 chmod 755 "$CHG_DEST"/perseus-charging-led.post-install
 echo "已安装 overlay 包到 $CHG_DEST"
 echo "完成: 设备包 cmdline 与 perseus-tweaks/charging-led"
+
+# --- 附加包 perseus-diag（开机诊断快照） ------------------------------------
+DIAG_OVERLAY_DIR=$(cd "$(dirname "$0")/.." && pwd)/pmaports-overlay/device/testing/perseus-diag
+[ -d "$DIAG_OVERLAY_DIR" ] || die "缺少 overlay 包目录: $DIAG_OVERLAY_DIR"
+DIAG_DEST=$PMAPORTS_DIR/device/testing/perseus-diag
+mkdir -p "$DIAG_DEST"
+cp -a "$DIAG_OVERLAY_DIR"/. "$DIAG_DEST"/
+chmod 644 "$DIAG_DEST"/*
+chmod 755 "$DIAG_DEST"/perseus-diag.post-install
+echo "已安装 overlay 包到 $DIAG_DEST"
+echo "完成: 设备包 cmdline 与 perseus-tweaks/charging-led/diag"

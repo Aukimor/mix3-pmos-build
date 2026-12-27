@@ -1,0 +1,10 @@
+[Unit]
+Description=Collect perseus USB/gadget diagnostic snapshot
+After=multi-user.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/perseus-diag
+
+[Install]
+WantedBy=multi-user.target

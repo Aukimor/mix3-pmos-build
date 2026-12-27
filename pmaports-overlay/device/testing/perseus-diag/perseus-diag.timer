@@ -1,0 +1,9 @@
+[Unit]
+Description=perseus diagnostic snapshot (once per boot)
+
+[Timer]
+OnBootSec=60s
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

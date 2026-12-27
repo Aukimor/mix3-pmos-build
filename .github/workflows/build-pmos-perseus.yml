@@ -297,9 +297,9 @@ jobs:
           # phosh 桌面：中文字体 + IBus 中文输入，不装 perseus-tweaks（电源键交给 Phoc/桌面处理）；
           # console：维持原无头组合（含 perseus-tweaks 电源键熄屏）。
           if [ "$UI" = "console" ]; then
-            EXTRA="musl-locales,musl-locales-lang,doas,perseus-tweaks,perseus-charging-led"
+            EXTRA="musl-locales,musl-locales-lang,doas,perseus-tweaks,perseus-charging-led,perseus-diag"
           else
-            EXTRA="musl-locales,musl-locales-lang,doas,font-noto-cjk,ibus,ibus-libpinyin,perseus-charging-led"
+            EXTRA="musl-locales,musl-locales-lang,doas,font-noto-cjk,ibus,ibus-libpinyin,perseus-charging-led,perseus-diag"
           fi
           echo "extra pkgs: $EXTRA"
           ./pmbootstrap.py -y -j "$NPROC" install --password "$PW" --add "$EXTRA"

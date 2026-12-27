@@ -1,0 +1,32 @@
+# 本地附加包：MIX 3（perseus）开机诊断快照
+# 由仓库 scripts/prepare-pmaports.sh 复制进 pmaports 的 device/testing/ 后参与构建。
+pkgname=perseus-diag
+pkgver=1
+pkgrel=1
+pkgdesc="Xiaomi MIX 3 boot-time USB/gadget diagnostic snapshot to /data"
+url="https://github.com/Aukimor/mix3-pmos-build"
+arch="all"
+license="MIT"
+install="$pkgname.post-install"
+options="!check !strip !tracedeps"
+source="
+	perseus-diag
+	perseus-diag.service
+	perseus-diag.timer
+	perseus-diag.post-install
+"
+
+package() {
+	install -Dm755 "$srcdir"/perseus-diag "$pkgdir"/usr/bin/perseus-diag
+	install -Dm644 "$srcdir"/perseus-diag.service \
+		"$pkgdir"/usr/lib/systemd/system/perseus-diag.service
+	install -Dm644 "$srcdir"/perseus-diag.timer \
+		"$pkgdir"/usr/lib/systemd/system/perseus-diag.timer
+}
+
+sha512sums="
+ef64df3b8d75e00cfdf82187936bcac50605ed7fa3c82de606b14b7bc866b7cd95af7fcafa153f3da7d7a8704db6752110e3d6f19dcd828d493752e59ed3619b  perseus-diag
+3600a6f703a94b773b15272383b497a267d51a6a13beba22a9741c3cafd07d7d431783e3f3cd5005b63a39d36354b470cd62945ea6c8dce8e8d7534e5a9dae0d  perseus-diag.service
+515fab5066a719d2e6e2e6e59f47da15da47a141ee55b7d0f3facbb190e732dee5dc264b48bd0ca148564a3e7ef758de5604a288a7d6e46b854ed95402c6ea34  perseus-diag.timer
+6f5f8d33a82478502146fdbb931849fe12451fd9d6bb6f9a8a8ee4ea86961d932b31cd49dfb9244c85a54d988313359a182c5dabd9fc7658c5ca4481a10693f9  perseus-diag.post-install
+"
