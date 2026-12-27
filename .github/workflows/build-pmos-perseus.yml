@@ -11,6 +11,11 @@ on:
         type: choice
         options: [full, kernel-only]
         default: full
+      ui:
+        description: 'phosh = 触屏中文桌面（默认）；console = 无头服务器'
+        type: choice
+        options: [phosh, console]
+        default: phosh
   push:
     tags:
       - 'v*'
@@ -61,6 +66,17 @@ jobs:
           fi
           echo "resolved task: $TASK"
           echo "task=$TASK" >> "$GITHUB_OUTPUT"
+
+      # 解析版本变体：phosh（触屏中文桌面）或 console（无头服务器）。
+      # 只对全量构建有意义；kernel-only 照常工作。
+      - name: Resolve UI variant
+        id: ui
+        run: |
+          UI="${{ inputs.ui }}"
+          [ -z "$UI" ] && UI=phosh
+          echo "resolved ui: $UI"
+          echo "ui=$UI" >> "$GITHUB_OUTPUT"
+          echo "UI=$UI" >> "$GITHUB_ENV"
 
       - name: Install host dependencies
         run: |
@@ -148,7 +164,7 @@ jobs:
             printf 'aports = %s\n' "$RUNNER_TEMP/pmaports"
             printf 'work = %s\n' "$WORK"
             printf 'device = %s\n' "$DEVICE"
-            printf 'ui = console\n'
+            printf 'ui = %s\n' "$UI"
             printf 'user = user\n'
             printf 'hostname = perseus\n'
             printf 'locale = zh_CN.UTF-8\n'
@@ -278,8 +294,15 @@ jobs:
           # 恢复的 APKINDEX 由本次 runner 信任的 abuild key 签名，这里仅刷新一次描述时间；
           # 若索引缺失，则用当前 runner 的 key 重建，缓存的 kernel apk 仍被认作“已编译”。
           ./pmbootstrap.py -y index || echo 'WARN: index 失败，继续尝试 install'
-          ./pmbootstrap.py -y -j "$NPROC" install --password "$PW" \
-            --add musl-locales,musl-locales-lang,doas,perseus-tweaks
+          # phosh 桌面：中文字体 + IBus 中文输入，不装 perseus-tweaks（电源键交给 Phoc/桌面处理）；
+          # console：维持原无头组合（含 perseus-tweaks 电源键熄屏）。
+          if [ "$UI" = "console" ]; then
+            EXTRA="musl-locales,musl-locales-lang,doas,perseus-tweaks"
+          else
+            EXTRA="musl-locales,musl-locales-lang,doas,font-noto-cjk,ibus,ibus-libpinyin"
+          fi
+          echo "extra pkgs: $EXTRA"
+          ./pmbootstrap.py -y -j "$NPROC" install --password "$PW" --add "$EXTRA"
 
       - name: Export images
         if: ${{ steps.task.outputs.task != 'kernel-only' }}
@@ -293,7 +316,7 @@ jobs:
         if: ${{ steps.task.outputs.task != 'kernel-only' }}
         uses: actions/upload-artifact@v4
         with:
-          name: pmos-perseus-images-${{ github.sha }}
+          name: pmos-perseus-images-${{ steps.ui.outputs.ui }}-${{ github.sha }}
           path: |
             out/boot.img
             out/*.img

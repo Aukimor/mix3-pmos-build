@@ -57,11 +57,30 @@ for old, new in edits:
     if old not in text:
         raise SystemExit(f"config 中既没有 {old!r} 也没有 {new!r}")
     text = text.replace(old, new, 1)
+
+
+def enable(text, name):
+    """把 CONFIG_<name> 置为 =y；缺失或已禁用则启用，已启用则保持（幂等）。"""
+    on = f"CONFIG_{name}=y"
+    if on in text:
+        return text
+    off = f"# CONFIG_{name} is not set"
+    if off in text:
+        return text.replace(off, on, 1)
+    m = f"CONFIG_{name}=m\n"
+    if m in text:
+        return text.replace(m, on + "\n", 1)
+    return text.rstrip("\n") + "\n" + on + "\n"
+
+
+# MIX 3 触摸屏（ST FTS）。stmfts 依赖 LEDS_CLASS，一并确保。
+for name in ("TOUCHSCREEN_STMFTS", "LEDS_CLASS"):
+    text = enable(text, name)
 path.write_text(text)
 PY
 
 # --- 具体校验补丁结果 ------------------------------------------------------
-for sym in SECURITY_LANDLOCK SECURITY_NETWORK SECURITY_PATH SECURITY_YAMA; do
+for sym in SECURITY_LANDLOCK SECURITY_NETWORK SECURITY_PATH SECURITY_YAMA TOUCHSCREEN_STMFTS LEDS_CLASS; do
   grep -qx "CONFIG_$sym=y" "$tmp_cfg" || die "补丁后缺少 CONFIG_$sym=y"
 done
 grep -q '^CONFIG_LSM="landlock,' "$tmp_cfg" || die 'CONFIG_LSM 未把 landlock 列在首位'

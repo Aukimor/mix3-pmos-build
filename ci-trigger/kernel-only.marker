@@ -1,5 +1,3 @@
-# kernel-only 标记文件（当前 disabled）
-#
-# 第一行以 enabled 开头时，push 触发的构建只编译内核包；
-# 其他内容或不存在时，按 full 构建完整镜像。
-disabled
+enabled
+# kernel-only 标记文件。
+# 第一行以 enabled 开头时，push 触发只编内核包（快速验证）。
