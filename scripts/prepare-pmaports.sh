@@ -187,3 +187,14 @@ cp -a "$OVERLAY_DIR"/. "$DEST"/
 chmod 644 "$DEST"/*
 echo "已安装 overlay 包到 $DEST"
 echo "完成: 设备包 cmdline 与 perseus-tweaks"
+
+# --- 附加包 perseus-charging-led（充电呼吸灯） ------------------------------
+CHG_OVERLAY_DIR=$(cd "$(dirname "$0")/.." && pwd)/pmaports-overlay/device/testing/perseus-charging-led
+[ -d "$CHG_OVERLAY_DIR" ] || die "缺少 overlay 包目录: $CHG_OVERLAY_DIR"
+CHG_DEST=$PMAPORTS_DIR/device/testing/perseus-charging-led
+mkdir -p "$CHG_DEST"
+cp -a "$CHG_OVERLAY_DIR"/. "$CHG_DEST"/
+chmod 644 "$CHG_DEST"/*
+chmod 755 "$CHG_DEST"/perseus-charging-led.post-install
+echo "已安装 overlay 包到 $CHG_DEST"
+echo "完成: 设备包 cmdline 与 perseus-tweaks/charging-led"

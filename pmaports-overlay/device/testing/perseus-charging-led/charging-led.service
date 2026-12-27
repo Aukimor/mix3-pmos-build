@@ -1,0 +1,10 @@
+[Unit]
+Description=Charging notification LED (perseus)
+After=multi-user.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/charging-led
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,32 @@
+# 本地附加包：MIX 3（perseus）充电呼吸灯
+# 由仓库 scripts/prepare-pmaports.sh 复制进 pmaports 的 device/testing/ 后参与构建。
+pkgname=perseus-charging-led
+pkgver=1
+pkgrel=1
+pkgdesc="Xiaomi MIX 3 charging notification LED via pmi8998_lpg"
+url="https://github.com/Aukimor/mix3-pmos-build"
+arch="all"
+license="MIT"
+install="$pkgname.post-install"
+options="!check !strip !tracedeps"
+source="
+	charging-led
+	charging-led.service
+	charging-led.timer
+	perseus-charging-led.post-install
+"
+
+package() {
+	install -Dm755 "$srcdir"/charging-led "$pkgdir"/usr/bin/charging-led
+	install -Dm644 "$srcdir"/charging-led.service \
+		"$pkgdir"/usr/lib/systemd/system/charging-led.service
+	install -Dm644 "$srcdir"/charging-led.timer \
+		"$pkgdir"/usr/lib/systemd/system/charging-led.timer
+}
+
+sha512sums="
+25c6f3614ddf9347717093736cb5f948ae3b299ae87856e7583155aca3250a81984df633d316381d739ec79878e4553bb9179c9b94c21b5a5559b1b1fb621d31  charging-led
+3e82f4e70eff2e43391a099e2d99f48ad4f4d74803e30703097ebd4bf596021c10e3e335898cebb616ff9fe56a1f6f0a78a2aa9fe5ab19bed860e3f9fb27765f  charging-led.service
+a411875db7a856327a8e082847c00e4a5636185d58f6f60dcf42cdf1d5fba5912d8ed5e880a3ad80daa44a0542e03a9a2deb1d9b4c1c1ef9060ad36ea0efde3f  charging-led.timer
+d28c55b22d1452dd53225e581ad9974c2846134ab58becb56989917c63ecd82f2611ac4d50cc4c2057a1a353f9f4ba6996f5cd241a88f818c640051b089da9cc  perseus-charging-led.post-install
+"

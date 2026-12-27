@@ -1,0 +1,6 @@
+#!/bin/sh
+# 构建期/安装期启用充电呼吸灯轮询定时器；失败不阻塞。
+if command -v systemctl >/dev/null 2>&1; then
+  systemctl enable charging-led.timer >/dev/null 2>&1 || true
+fi
+exit 0

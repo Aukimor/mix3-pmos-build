@@ -1,0 +1,33 @@
+#!/bin/sh
+# perseus USB 充电呼吸灯：接入充电常亮(120)，充满半亮(40)，断开熄灭。
+# 由 charging-led.timer 每 10s 触发；仅在状态变化时才写 sysfs。
+set -u
+
+LED=""
+for d in /sys/class/leds/*; do
+    [ -d "$d" ] || continue
+    case "$d" in
+        *pmi8998_lpg*|*lpg*|*status*|*white*) LED="$d"; break ;;
+    esac
+done
+[ -n "$LED" ] || exit 0
+
+charging=0
+for p in /sys/class/power_supply/*/present /sys/class/power_supply/*/online; do
+    [ -f "$p" ] || continue
+    v=$(cat "$p" 2>/dev/null || echo 0)
+    [ "$v" = "1" ] && { charging=1; break; }
+done
+
+target=0
+if [ "$charging" = "1" ]; then
+    st=$(cat /sys/class/power_supply/battery/status 2>/dev/null || echo Unknown)
+    if [ "$st" = "Full" ]; then target=40; else target=120; fi
+fi
+
+last=$(cat /run/charging-led.state 2>/dev/null || echo -1)
+if [ "$last" != "$target" ]; then
+    echo "$target" > "$LED/brightness" 2>/dev/null
+    echo "$target" > /run/charging-led.state 2>/dev/null
+fi
+exit 0

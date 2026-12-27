@@ -1,3 +1,4 @@
 disabled
 # kernel-only 标记文件（当前 disabled）。
 # 第一行以 enabled 开头时，push 触发只编内核包；其余内容或不存在则 full。
+# 触发点：充电呼吸灯更新 @ 2026-12-27T06:27:03.490Z

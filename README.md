@@ -66,6 +66,22 @@ CI 形态见 `.github/workflows/build-pmos-perseus.yml`；上机步骤见 `docs/
 - `fe48881a` 这一版镜像尚未在真机上刷写验证：WiFi/蓝牙固件加载是否恢复、root 免密 SSH 是否可用均待上机确认。
 - 工作流 YAML 未用解析器校验（本机无 PyYAML），只做结构级检查。
 
+## 硬件外设支持现状（主线内核 · 已编入本次构建）
+
+| 外设 | 设备树节点 | 内核驱动 | 状态 |
+|---|---|---|---|
+| 触摸屏 (ST) | `st_fts @ i2c14` | `TOUCHSCREEN_STMFTS=y` | ✅ 已支持（本次新增，无需外部固件） |
+| 呼吸灯 | `pmi8998_lpg led@5`（白/状态灯） | `LEDS_QCOM_LPG=m` | ✅ 已支持；附 `perseus-charging-led`：充电常亮、充满变暗、断开熄灭 |
+| 后摄双色闪光灯 | `pmi8998_flash` | `LEDS_QCOM_FLASH=m` | ✅ 已支持（可当手电照明） |
+| 屏幕背光 | `pmi8998_wled` | `BACKLIGHT_QCOM_WLED=y` | ✅ 已支持 |
+| 振动马达 | `pmi8998_haptics` |（内建） | ✅ 已启用 |
+| 充电 / 电量计 | `pmi8998_charger` / `pmi8998_fg` |（内建） | ✅ 已启用 |
+| WiFi | `wcn3990` | `ATH10K` + 滑盖天线固件 | ✅ 已支持 |
+| 蓝牙 | `uart9` `wcn3990-bt`（专属固件 crnv21.bin 已指定） | `BTQCOMSMD` | ✅ DTS/config 就绪（待真机验证） |
+| NFC | `i2c3 nxp-nci` | `NFC_NXP_NCI_I2C=m` | ✅ 驱动已开（待真机验证） |
+| UFS / USB / 显示 / GPU / 视频 / Modem |（主线 DTS 已启用） | 内建 | ✅ 已支持 |
+| 主摄 / 长焦相机、指纹、人脸 | — | 上游应用未支持 | ❌ 无驱动（上游无此方案，暂不处理） |
+
 ## 登录凭据（三选一）
 
 镜像里必须有登录方式，否则刷进去也进不去。按优先级：

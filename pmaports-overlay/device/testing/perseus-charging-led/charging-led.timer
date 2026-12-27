@@ -1,0 +1,10 @@
+[Unit]
+Description=Charging LED poll timer (perseus)
+
+[Timer]
+OnBootSec=20s
+OnUnitActiveSec=10s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target
