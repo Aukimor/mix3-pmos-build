@@ -4,6 +4,16 @@
 fastboot 直刷 boot/userdata，不依赖 UEFI/GRUB，不改分区表。
 默认构建触屏中文桌面（Phosh），也可选无头服务器（console）变体。
 
+## 最新整合镜像（推荐刷这个）
+
+- Artifact：`pmos-perseus-images-phosh-8f18e204d21f5e8bd64b9fd7ff3f3cdaac0e2869`（1,252,195,641 字节）
+- 构建：run 52071697999（2026-12-27，commit 8f18e204）
+- 包含：Phosh 触屏桌面 + 中文 + Landlock + **充电呼吸灯（perseus-charging-led）** + **开机诊断快照（perseus-diag）** + 日志降噪（loglevel=3）
+- 刷机：解压到含 `flash-perseus.bat` 的目录 → 手机进 fastboot → 双击脚本选「完整刷入」
+- 上机验证清单见 `docs/ondevice-checklist.md`
+
+历史镜像（情境保留）：`95f45c02`（初版完整/无头）、`c59f10d3`（+充电灯）、`8f18e204`（最终整合）。
+
 ## 为什么是这个组合
 
 - pmaports 分支 **v26.06** 里 `device-xiaomi-perseus` 位于 `device/testing/`（未归档），
