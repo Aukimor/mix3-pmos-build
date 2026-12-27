@@ -1,7 +1,8 @@
 # Xiaomi MIX 3（xiaomi-perseus）pmOS 主线构建仓库
 
-为小米 MIX 3（SDM845，8+128GB）准备无头 SSH 运行的 postmarketOS 主线镜像：
+为小米 MIX 3（SDM845，8+128GB）准备 postmarketOS 主线镜像：
 fastboot 直刷 boot/userdata，不依赖 UEFI/GRUB，不改分区表。
+默认构建触屏中文桌面（Phosh），也可选无头服务器（console）变体。
 
 ## 为什么是这个组合
 
@@ -12,6 +13,19 @@ fastboot 直刷 boot/userdata，不依赖 UEFI/GRUB，不改分区表。
   `arch/arm64/boot/dts/qcom/sdm845-xiaomi-perseus.dts`，DTB 随内核包安装。
 - 上游内核 config 未开 `CONFIG_SECURITY_LANDLOCK`。本仓库的补丁开启 Landlock 及其
   select 的 `SECURITY_NETWORK`/`SECURITY_PATH`，并补上 pmOS 社区检查要求的 `SECURITY_YAMA`。
+
+## 两种变体（ui 输入）
+
+启动构建时用 `ui` 输入选择版本：
+
+| 变体 | 用途 | 装机包（除内核）|
+|---|---|---|
+| `phosh`（默认）| 触屏中文桌面，开机能当手机/平板用 | GNOME 系触屏桌面，含 `font-noto-cjk`（中文字体）、`ibus` + `ibus-libpinyin`（拼音输入）；**不装** `perseus-tweaks`（电源键交给桌面处理） |
+| `console` | 无头服务器，SSH 登录 | `musl-locales` 中文 locale、`doas`、`perseus-tweaks`（电源键熄屏） |
+
+两种变体共用同一内核：开启 Landlock、`CONFIG_TOUCHSCREEN_STMFTS=y`（MIX 3 触摸屏驱动，主线驱动不需外部固件）。
+
+产物命名带变体：`pmos-perseus-images-<ui>-<commit>`。
 
 ## 固定版本
 

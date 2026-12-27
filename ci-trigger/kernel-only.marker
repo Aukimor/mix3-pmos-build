@@ -1,3 +1,3 @@
-enabled
-# kernel-only 标记文件。
-# 第一行以 enabled 开头时，push 触发只编内核包（快速验证）。
+disabled
+# kernel-only 标记文件（当前 disabled）。
+# 第一行以 enabled 开头时，push 触发只编内核包；其余内容或不存在则 full。
