@@ -123,25 +123,17 @@ fastboot reboot
 - **刷完必须用 `fastboot reboot`，不要长按电源键关机**：pmOS wiki 明确警告这可能让 rootfs 未落盘而损坏。
 - userdata 会被整段覆盖，Android 侧数据不保留。
 
-## 7. 首次开机后的固定动作
+## 7. Windows USB 登录与黑屏排查
 
-```sh
-ssh -i ~/.ssh/mix3_pmos_ed25519 user@172.16.42.1
-doas passwd user                      # 换掉构建用的临时密码（若未设置可跳过）
-mkdir -p ~/.ssh && chmod 700 ~/.ssh
-# 从主机: ssh-copy-id -i ~/.ssh/mix3_pmos_ed25519.pub user@172.16.42.1
-doas rc-update show | grep sshd        # 或 systemctl is-enabled sshd
-doas apk add --no-cache dropbear       # 可选：第二通道，sshd 出问题时救命
-```
+1. 在 PowerShell 中用 `Test-NetConnection 172.16.42.1 -Port 22` 检查 USB NCM 网络，确认接口对应手机。端口可达不等于认证成功。
+2. 首次连接或出现主机密钥变化警告时，先通过可信本机控制台或已有可信记录核对同一算法的指纹。手机端可用 `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`。无法核实就停止；仅确认旧记录失效后执行 `ssh-keygen -R 172.16.42.1`，重连时再次核对。
+3. 密码方式用 `ssh user@172.16.42.1`，仅在服务允许时输入构建所用密码。公钥方式用 `ssh -o IdentitiesOnly=yes -i "$HOME/.ssh/perseus" user@172.16.42.1`（改为已授权的本机私钥路径）。不要假定 Phosh 支持 root 登录。
+4. 若要为后续构建生成新密钥，先确认目标文件不存在，再运行 `New-Item -ItemType Directory -Force "$HOME/.ssh"` 和 `ssh-keygen -t ed25519 -f "$HOME/.ssh/perseus"`。仅将 `.pub` 文件内容填入 `SSH_PUBKEY`，私钥留在 Windows。新密钥无法登录未授权它的旧镜像。
 
-当前镜像（commit `fe48881a` 起）的登录方式：
+登录后等待约 60–90 秒，检查 `/data/perseus-diag.txt`，若目录不存在或无法创建临时文件则检查 `/var/log/perseus-diag.txt`。新版快照仅限管理员读取，可用 `doas cat /data/perseus-diag.txt`（按实际路径调整）。核对采集时间，避免误读旧日志。用 `systemctl --failed`、`loginctl list-sessions` 和 `journalctl -b --no-pager -g "drm|phosh|phoc|logind|touch|firmware" -n 100` 查看本次启动。权限不足或日志为空不能证明服务正常。只分享脱敏后的相关错误。
 
-- `user` 用户：使用仓库 `keys/authorized_keys` 里的公钥登录。
-- `root` 用户：已把同一把公钥写入 `/root/.ssh/authorized_keys`，可直接 `ssh -i ~/.ssh/mix3_pmos_ed25519 root@172.16.42.1`（无需密码；`PermitRootLogin prohibit-password`）。
-- 对应私钥在本机 `/root/.ssh/mix3_pmos_ed25519`（刷机前需要拷到操作主机）。
-- `build` 时随机生成、未设 `PMOS_PASSWORD` 时的用户密码不可知；`doas` 询问密码时改用 root 登录即可。
-
-`leijun` 关闭屏幕，`jinfan` 打开屏幕；控制台空闲 15 秒自动熄屏。
+以下屏幕工具及兼容链接仅适用于装有 `perseus-tweaks` 的版本（当前为 console）：
+`leijun` 关闭屏幕，`jinfan` 打开屏幕。
 `firmware-xiaomi-perseus-sensors` 已加入设备固件依赖（`95f45c02` 起）。
 `fe48881a` 起的镜像包含固件兼容符号链接：`/lib/firmware/qcom/sdm845/Xiaomi/perseus/` 指向小写 `perseus/`，`/lib/firmware/qca/sdm845/Xiaomi/perseus` 指向 `qca/perseus`，并补了 `qca/crbtfw21.tlv`、`qca/perseus/crbtfw21.tlv`。
 

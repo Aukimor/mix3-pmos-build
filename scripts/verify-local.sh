@@ -23,15 +23,21 @@ for f in scripts/*.py; do
 done
 
 echo '== 3. 工作流结构'
+if python3 scripts/test-perseus-diag.py; then
+  ok "开机诊断快照模拟测试"
+else
+  bad "开机诊断快照模拟测试"
+fi
+
 WF=.github/workflows/build-pmos-perseus.yml
 if [ -f "$WF" ]; then
   grep -qP '\t' "$WF" && bad "$WF 含 tab（YAML 禁止）" || ok "$WF 无 tab"
   for key in '^on:' '^jobs:' '^  build:' 'runs-on: ubuntu-24.04-arm'; do
     grep -qE "$key" "$WF" && ok "$WF 含 $key" || bad "$WF 缺 $key"
   done
-  # 非敏感选项（inputs.task）允许；其它 inputs.* 一律拦下，敏感值只能走 secrets.
-  non_task_inputs=$(grep -oE 'inputs\.[A-Za-z_]+' "$WF" | sort -u | grep -v '^inputs\.task$' || true)
-  if [ -n "$non_task_inputs" ]; then bad "$WF 引用了非预期 inputs: $non_task_inputs"; else ok "$WF 仅使用 inputs.task（非敏感）"; fi
+  # 只允许已声明的非敏感选项。
+  unexpected=$(grep -oE 'inputs\.[A-Za-z0-9_-]+' "$WF" | sort -u | grep -Ev '^inputs\.(task|ui|allow_key_only)$' || true)
+  if [ -n "$unexpected" ]; then bad "$WF 引用了非预期 inputs: $unexpected"; else ok "$WF 仅使用允许的构建选项"; fi
   if grep -qE 'inputs\.[A-Za-z_]+.*(PASSWORD|PUBKEY)' "$WF"; then bad "$WF 从 inputs 取敏感值"; else ok "$WF 敏感值只来自 secrets"; fi
   if grep -qE 'secrets\.[A-Z_]+' "$WF"; then ok "$WF 通过 secrets. 取敏感值"; else bad "$WF 未使用 secrets."; fi
   # 不允许把密码写进日志或命令行回显

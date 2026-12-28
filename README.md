@@ -92,18 +92,14 @@ CI 形态见 `.github/workflows/build-pmos-perseus.yml`；上机步骤见 `docs/
 | UFS / USB / 显示 / GPU / 视频 / Modem |（主线 DTS 已启用） | 内建 | ✅ 已支持 |
 | 主摄 / 长焦相机、指纹、人脸 | — | 上游应用未支持 | ❌ 无驱动（上游无此方案，暂不处理） |
 
-## 登录凭据（三选一）
+## 登录凭据（普通用户 `user`）
 
-镜像里必须有登录方式，否则刷进去也进不去。按优先级：
+完整构建默认使用固定密码。在仓库 Settings → Secrets and variables → Actions → Secrets 新建 `PMOS_PASSWORD`，使用专用于此设备的单行密码。后续构建沿用该值，缺失时停止；已有系统不会随之变更。不要在公开镜像上复用其他密码。
 
-1. **`keys/authorized_keys`（推荐，纯公钥，不需要任何 Secret）**
-   把你的 `~/.ssh/id_ed25519.pub` 贴进这个文件，提交后手动触发构建即可。
-   公钥是公开数据，放公开仓库没有泄露风险；只有持私钥的人能登录。
-2. **Secret `SSH_PUBKEY`**：值不出现在日志里，效果同上。
-3. **Secret `PMOS_PASSWORD`**：pmbootstrap 会明文处理并可能写进日志，只当临时密码用，首次登录后立刻改。
+公钥可与密码同时使用：优先 `SSH_PUBKEY` Secret，否则读取 `keys/authorized_keys`。确认所有授权公钥均可信，且自己持有匹配私钥。仅手动构建勾选 `allow_key_only` 且未设置密码时，才允许凭公钥构建并随机生成不可查回的用户密码；这可能影响解锁和提权。仅编译内核不需要登录凭据。
 
-三者都没有时：只有 `ci-trigger/**` 路径触发的构建会继续（build-only，日志打 warning）；
-手动触发会直接报错拦下。
+[Windows USB 登录及黑屏排查](docs/ondevice-checklist.md#7-windows-usb-登录与黑屏排查)。设置用户密码并不保证 SSH 服务允许密码认证。
+
 ## 功能增强版构建结果
 
 run `51856414428` 已成功（commit `9e75b866`）：

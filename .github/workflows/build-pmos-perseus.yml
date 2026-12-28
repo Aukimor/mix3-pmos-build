@@ -16,6 +16,10 @@ on:
         type: choice
         options: [phosh, console]
         default: phosh
+      allow_key_only:
+        description: '未设置固定密码时允许仅凭公钥构建（用户密码将随机生成）'
+        type: boolean
+        default: false
   push:
     tags:
       - 'v*'
@@ -88,8 +92,9 @@ jobs:
       # 登录凭据来源优先级：
       #   1. secret SSH_PUBKEY（推荐，值不会出现在日志里）
       #   2. 仓库内 keys/authorized_keys —— 公钥本来就是公开数据，不必当 secret
-      #   3. 都没有则 build-only，并打 warning
+      # 没有公钥时必须设置固定密码。
       - name: Prepare login key
+        if: ${{ steps.task.outputs.task != 'kernel-only' }}
         id: key
         env:
           SSH_PUBKEY: ${{ secrets.SSH_PUBKEY }}
@@ -114,17 +119,21 @@ jobs:
           fi
 
       - name: Resolve credentials
+        id: credentials
+        if: ${{ steps.task.outputs.task != 'kernel-only' }}
         env:
           PMOS_PASSWORD: ${{ secrets.PMOS_PASSWORD }}
           HAVE_KEY: ${{ steps.key.outputs.have_key }}
+          ALLOW_KEY_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.allow_key_only }}
         run: |
-          if [ "$HAVE_KEY" = "true" ] || [ -n "$PMOS_PASSWORD" ]; then
-            echo '本次构建具备登录凭据'
-          elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo '::error::手动构建需要登录凭据：在仓库加 keys/authorized_keys，或设置 SSH_PUBKEY / PMOS_PASSWORD'
-            exit 1
+          if [ -n "$PMOS_PASSWORD" ]; then
+            echo 'mode=fixed' >> "$GITHUB_OUTPUT"
+          elif [ "$ALLOW_KEY_ONLY" = true ] && [ "$HAVE_KEY" = true ]; then
+            echo 'mode=key' >> "$GITHUB_OUTPUT"
+            echo '::warning::仅公钥模式：用户密码随机生成，不可查回'
           else
-            echo '::warning::没有登录凭据，本次为 build-only 运行：镜像能构建但登不进去，只用于验证构建链'
+            echo '::error::请设置 PMOS_PASSWORD；仅公钥构建须手动勾选 allow_key_only 并提供公钥'
+            exit 1
           fi
 
       - name: Clone pmaports (pinned)
@@ -283,12 +292,17 @@ jobs:
         if: ${{ steps.task.outputs.task != 'kernel-only' }}
         env:
           PMOS_PASSWORD: ${{ secrets.PMOS_PASSWORD }}
+          LOGIN_MODE: ${{ steps.credentials.outputs.mode }}
         run: |
           cd "$RUNNER_TEMP/pmbootstrap"
           # 若内核 APK 已从缓存复用，跳过重编（pmbootstrap 自带 up-to-date 检测，
           # 这里额外打印真相便于核对缓存是否命中）
           ls -lh "$RUNNER_TEMP/pmos-work/packages/v26.06/aarch64/" 2>/dev/null || echo '本地包目录为空（首次构建）'
-          PW="${PMOS_PASSWORD:-$(openssl rand -hex 16)}"
+          case "$LOGIN_MODE" in
+            fixed) PW="${PMOS_PASSWORD:?missing PMOS_PASSWORD}" ;;
+            key) PW=$(openssl rand -hex 16) ;;
+            *) echo '::error::登录模式无效'; exit 1 ;;
+          esac
           NPROC=$(nproc)
           echo "build jobs: $NPROC"
           # 恢复的 APKINDEX 由本次 runner 信任的 abuild key 签名，这里仅刷新一次描述时间；

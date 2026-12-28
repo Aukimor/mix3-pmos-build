@@ -1,19 +1,40 @@
 #!/bin/sh
 # 开机采集 USB gadget/网络/内核日志快照，用于远程诊断（perseus-diag）
 set -u
+umask 077
 OUT=/data
-[ -d "$OUT" ] || OUT=/var/log
+if [ ! -d "$OUT" ] || [ -d "$OUT/perseus-diag.txt" ] ||
+   ! tmp=$(mktemp "$OUT/.perseus-diag.XXXXXX"); then
+    OUT=/var/log
+    [ ! -d "$OUT/perseus-diag.txt" ] || exit 1
+    tmp=$(mktemp "$OUT/.perseus-diag.XXXXXX") || exit 1
+fi
 {
+date -Is
 echo '=== uname ==='; uname -a
 echo '=== uptime ==='; uptime
 echo '=== UDC ==='; ls -l /sys/class/udc/ 2>&1 | head -20
 echo '=== configfs usb_gadget ==='; ls -R /sys/kernel/config/usb_gadget/ 2>&1 | head -50
 echo '=== usb modules ==='; grep -E 'usb_f|libcomposite|dwc3' /proc/modules 2>&1 || echo none
 echo '=== lsusb ==='; lsusb 2>&1 | head -20
-echo '=== usb0 ==='; ip -4 addr show usb0 2>&1; nmcli -t -f NAME,TYPE,STATE dev 2>&1 | head -40
+echo '=== usb0 ==='; ip -4 addr show usb0 2>&1; nmcli -t -f DEVICE,TYPE,STATE dev 2>&1 | head -40
 echo '=== dmesg usb ==='; dmesg 2>&1 | grep -iE 'dwc3|udc|gadget|configfs|cdc|ncm|rndis|role' | tail -80
 echo '=== power_supply ==='; for d in /sys/class/power_supply/*; do echo "--$d"; cat "$d/type" "$d/present" "$d/status" 2>/dev/null; done
 echo '=== leds ==='; ls /sys/class/leds/ 2>&1
-} > "$OUT/perseus-diag.txt" 2>&1
+echo '=== ssh / session ==='
+systemctl --no-pager --plain --failed
+systemctl show -p Id -p ActiveState -p SubState -p Result sshd.service display-manager.service phosh.service systemd-logind.service
+loginctl list-sessions --no-legend --no-pager
+echo '=== input devices ==='
+grep -E '^(N: Name|H: Handlers)' /proc/bus/input/devices
+echo '=== DRM connectors ==='
+for status in /sys/class/drm/*/status; do
+    [ -r "$status" ] || continue
+    printf "%s: " "$status"; cat "$status"
+done
+echo '=== graphics / touch / session events ==='
+journalctl -b --no-pager -o short-monotonic -n 100 -g 'drm|dsi|gpu|adreno|firmware|touch|focaltech|goodix|phosh|phoc|logind|segfault'
+} > "$tmp" 2>&1
+mv -f "$tmp" "$OUT/perseus-diag.txt" || exit 1
 echo "$(date -Is) done -> $OUT/perseus-diag.txt" | logger -t perseus-diag 2>/dev/null || true
 exit 0
