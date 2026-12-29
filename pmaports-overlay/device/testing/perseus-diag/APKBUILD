@@ -24,9 +24,4 @@ package() {
 		"$pkgdir"/usr/lib/systemd/system/perseus-diag.timer
 }
 
-sha512sums="
-SKIP  perseus-diag
-SKIP  perseus-diag.service
-SKIP  perseus-diag.timer
-SKIP  perseus-diag.post-install
-"
+sha512sums=""
