@@ -13,6 +13,7 @@ source="
 	perseus-diag
 	perseus-diag.service
 	perseus-diag.timer
+	perseus-diag.post-install
 "
 
 package() {
@@ -22,3 +23,5 @@ package() {
 	install -Dm644 "$srcdir"/perseus-diag.timer \
 		"$pkgdir"/usr/lib/systemd/system/perseus-diag.timer
 }
+
+sha512sums="SKIP"
