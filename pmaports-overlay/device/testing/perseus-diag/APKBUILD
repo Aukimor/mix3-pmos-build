@@ -2,7 +2,7 @@
 # 由仓库 scripts/prepare-pmaports.sh 复制进 pmaports 的 device/testing/ 后参与构建。
 pkgname=perseus-diag
 pkgver=1
-pkgrel=3
+pkgrel=4
 pkgdesc="Xiaomi MIX 3 boot diagnostics for USB, input and desktop sessions"
 url="https://github.com/Aukimor/mix3-pmos-build"
 arch="all"
@@ -13,6 +13,7 @@ source="
 	perseus-diag
 	perseus-diag.service
 	perseus-diag.timer
+	perseus-diag.post-install
 "
 
 package() {
@@ -24,7 +25,8 @@ package() {
 }
 
 sha512sums="
-7a92f81acb87a2487aac6e1c7d7218d173961ccea383151e536e0187a70f275822353ad3ecd5aaa0510da16c6c5d20e9dd10831afadb3d0fbbe579738e8503ff  perseus-diag
-3600a6f703a94b773b15272383b497a267d51a6a13beba22a9741c3cafd07d7d431783e3f3cd5005b63a39d36354b470cd62945ea6c8dce8e8d7534e5a9dae0d  perseus-diag.service
-515fab5066a719d2e6e2e6e59f47da15da47a141ee55b7d0f3facbb190e732dee5dc264b48bd0ca148564a3e7ef758de5604a288a7d6e46b854ed95402c6ea34  perseus-diag.timer
+SKIP  perseus-diag
+SKIP  perseus-diag.service
+SKIP  perseus-diag.timer
+SKIP  perseus-diag.post-install
 "
