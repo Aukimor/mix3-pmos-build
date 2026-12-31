@@ -207,5 +207,7 @@ mkdir -p "$DIAG_DEST"
 cp -a "$DIAG_OVERLAY_DIR"/. "$DIAG_DEST"/
 chmod 644 "$DIAG_DEST"/*
 chmod 755 "$DIAG_DEST"/perseus-diag.post-install
+# 以落盘字节重算校验和：仓库脚本曾因结尾缺换行导致校验和永远不匹配
+python3 "$(cd "$(dirname "$0")" && pwd)/regen-apkbuild-sums.py" "$DIAG_DEST"
 echo "已安装 overlay 包到 $DIAG_DEST"
 echo "完成: 设备包 cmdline 与 perseus-tweaks/charging-led/diag"
