@@ -123,24 +123,17 @@ PY
 echo "完成: $KPKG_DIR/$CFG_NAME"
 echo "完成: $KPKG_DIR/APKBUILD"
 
-# --- 设备包：内核 cmdline 追加 consoleblank=15 -------------------------------
+# --- 设备包：内核 cmdline 保持控制台常亮 -------------------------------------
+# consoleblank 的单位是秒：旧版这里写 consoleblank=15 表示开机 15 秒后自动熄灭
+# 虚拟控制台；再叠加 loglevel=3（只打印 KERN_ERR），结果是开机十几秒后屏幕
+# 全黑且没有任何可读输出。现改为 consoleblank=0 并移除 loglevel。
 DEV_DIR=$PMAPORTS_DIR/device/testing/device-xiaomi-perseus
 CMDLINE=$DEV_DIR/kernel-cmdline.conf
 [ -f "$CMDLINE" ] || die "缺少 $CMDLINE"
 
-if grep -q "consoleblank=15" "$CMDLINE"; then
-  echo "kernel-cmdline.conf 已含 consoleblank=15"
-else
-  printf "consoleblank=15\n" >> "$CMDLINE"
-  echo "已在 kernel-cmdline.conf 追加 consoleblank=15"
-
-if grep -q "loglevel=3" "$CMDLINE"; then
-  echo "kernel-cmdline.conf 已含 loglevel=3"
-else
-  printf "loglevel=3\n" >> "$CMDLINE"
-  echo "已在 kernel-cmdline.conf 追加 loglevel=3"
-fi
-fi
+sed -i -e "/^consoleblank=/d" -e "/^loglevel=/d" "$CMDLINE"
+printf "consoleblank=0\n" >> "$CMDLINE"
+echo "kernel-cmdline.conf 已清理 consoleblank/loglevel，设置 consoleblank=0"
 
 cmdline_sha=$(sha512sum "$CMDLINE" | awk '{print $1}')
 python3 - "$DEV_DIR/APKBUILD" "$cmdline_sha" <<'PY'
