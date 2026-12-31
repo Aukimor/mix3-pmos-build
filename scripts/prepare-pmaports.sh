@@ -122,6 +122,8 @@ PY
 
 echo "完成: $KPKG_DIR/$CFG_NAME"
 echo "完成: $KPKG_DIR/APKBUILD"
+# 触摸所在的 i2c@a98000 上 GENI DMA 稳定失败（EIO），改走 FIFO
+python3 "$(cd "$(dirname "$0")" && pwd)/patch-kernel-apkbuild.py" "$KPKG_DIR"
 
 # --- 设备包：内核 cmdline 保持控制台常亮 -------------------------------------
 # consoleblank 的单位是秒：旧版这里写 consoleblank=15 表示开机 15 秒后自动熄灭
