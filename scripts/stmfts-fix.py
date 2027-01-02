@@ -8,9 +8,8 @@
      * 复位时序：先拉低复位（GPIO_ACTIVE_LOW 下逻辑 1），再开电源，保持 500ms，
        释放后等 100ms；
      * stmfts5_configure 复位后轮询 CONTROLLER_READY（最多 20×25ms）；
-     * input_open 在 scan mode 0xff 后补发 MS_MT_SENSE_ON(0x93)，暖重启后
-       扫描引擎停在关闭状态时需要；
-     * system resume 后若 input 仍打开，重新下发 scan mode + 0x93；
+     * input_open 使用 scan mode 0x01（active multi-touch），不再发 0x93；
+     * system resume 后若 input 仍打开，重新下发 scan mode 0x01；
      * 增加 shutdown 回调，暖重启前拉复位并断电；
      * 错误事件打印原始 8 字节 FIFO 数据，便于诊断。
 2. arch/arm64/boot/dts/qcom/sdm845-xiaomi-perseus.dts：
@@ -160,7 +159,7 @@ def patch_driver_perseus(src: str) -> str:
         '}\n',
         'stmfts5_configure',
     )
-    # 4) input_open: scan mode 0xff + MS_MT_SENSE_ON(0x93)
+    # 4) input_open: scan mode 0x01 (active multi-touch)
     src = replace_once(
         src,
         '\terr = stmfts5_set_scan_mode(sdata, STMFTS5_SCAN_ACTIVE_MULTI_TOUCH);\n'
@@ -173,18 +172,8 @@ def patch_driver_perseus(src: str) -> str:
         '}\n'
         '\n'
         'static void stmfts_input_close(struct input_dev *dev)',
-        '\terr = stmfts5_set_scan_mode(sdata, 0xff);\n'
+        '\terr = stmfts5_set_scan_mode(sdata, 0x01);\n'
         '\tif (err) {\n'
-        '\t\tpm_runtime_put_sync(&sdata->client->dev);\n'
-        '\t\treturn err;\n'
-        '\t}\n'
-        '\n'
-        '\t/* perseus-fixes: scan-mode ACK alone does not start the scan\n'
-        '\t * engine after a warm reboot; issue MS_MT_SENSE_ON (0x93). */\n'
-        '\terr = i2c_smbus_write_byte(sdata->client, STMFTS_MS_MT_SENSE_ON);\n'
-        '\tif (err) {\n'
-        '\t\tdev_err(&sdata->client->dev,\n'
-        '\t\t\t"MS_MT_SENSE_ON failed: %d\\n\", err);\n'
         '\t\tpm_runtime_put_sync(&sdata->client->dev);\n'
         '\t\treturn err;\n'
         '\t}\n'
@@ -215,10 +204,7 @@ def patch_driver_perseus(src: str) -> str:
         '\n'
         '\t/* perseus-fixes: input stays open across suspend; restart scan */\n'
         '\tif (sdata->running && sdata->ops->power_off) {\n'
-        '\t\tret = stmfts5_set_scan_mode(sdata, 0xff);\n'
-        '\t\tif (!ret)\n'
-        '\t\t\tret = i2c_smbus_write_byte(sdata->client,\n'
-        '\t\t\t\t\t\tSTMFTS_MS_MT_SENSE_ON);\n'
+        '\t\tret = stmfts5_set_scan_mode(sdata, 0x01);\n'
         '\t\tif (ret)\n'
         '\t\t\tdev_err(dev, "failed to restart scan after resume: %d\\n", ret);\n'
         '\t}\n'
@@ -337,7 +323,7 @@ def main() -> int:
     src = driver.read_text()
     src = patch_driver_perseus(src)
     driver.write_text(src)
-    print("已应用 perseus FTS5 修复（复位时序/CONTROLLER_READY/sense-on/resume/shutdown）")
+    print("已应用 perseus FTS5 修复（复位时序/CONTROLLER_READY/scan 0x01/resume/shutdown）")
 
     dts = builddir / "arch/arm64/boot/dts/qcom/sdm845-xiaomi-perseus.dts"
     if not dts.is_file():

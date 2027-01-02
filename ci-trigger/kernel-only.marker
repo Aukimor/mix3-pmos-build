@@ -1,4 +1,4 @@
 enabled
 # kernel-only 标记文件（当前 enabled）。
 # 第一行以 enabled 开头时，push 触发只编内核包；其余内容或不存在则 full。
-# 触发点：r4 —— 保留 i2c14 dmas（GENI 硬件 FIFO 禁用，必须 GPI DMA）+ perseus FTS5 修复 @ run-21
+# 触发点：r5 —— perseus FTS5 scan mode 0x01（去掉 0xff + 0x93） @ run-22

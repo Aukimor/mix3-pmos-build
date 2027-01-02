@@ -104,20 +104,20 @@ m = re.search(r'^pkgrel=(\d+)$', text, re.M)
 if not m:
     raise SystemExit('APKBUILD 中找不到 pkgrel=')
 pkgrel = int(m.group(1))
-# 每次运行把 pkgrel 固定为「上游 + 4」，（Landlock + FTS5 触摸修复 v3），保证幂等
+# 每次运行把 pkgrel 固定为「上游 + 5」，（Landlock + FTS5 触摸修复 v4（scan 0x01）），保证幂等
 if not text.startswith('# 本地补丁: 开启 Landlock'):
     text = '# 本地补丁: 开启 Landlock / SECURITY_YAMA（见仓库 scripts/prepare-pmaports.sh）\n' + text
     pkgrel_upstream = pkgrel
 else:
-    pkgrel_upstream = pkgrel - 4
-text = re.sub(r'^pkgrel=\d+$', f'pkgrel={pkgrel_upstream + 4}', text, count=1, flags=re.M)
+    pkgrel_upstream = pkgrel - 5
+text = re.sub(r'^pkgrel=\d+$', f'pkgrel={pkgrel_upstream + 5}', text, count=1, flags=re.M)
 
 pattern = r'^[0-9a-f]{128}  ' + re.escape(cfg_name) + r'$'
 if not re.search(pattern, text, re.M):
     raise SystemExit(f'APKBUILD 中找不到 {cfg_name} 的 sha512 行')
 text = re.sub(pattern, f'{cfg_sha}  {cfg_name}', text, count=1, flags=re.M)
 apkbuild.write_text(text)
-print('已改写 APKBUILD: pkgrel=' + str(pkgrel_upstream + 4))
+print('已改写 APKBUILD: pkgrel=' + str(pkgrel_upstream + 5))
 PY
 
 echo "完成: $KPKG_DIR/$CFG_NAME"
