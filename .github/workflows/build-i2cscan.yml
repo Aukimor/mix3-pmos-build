@@ -1,0 +1,23 @@
+name: build-i2cscan
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'ci-trigger/i2cscan.marker'
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build static i2cscan
+        run: gcc -static -O2 -Wall -o i2cscan tools/i2cscan.c
+      - name: Publish i2cscan release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="i2cscan-${GITHUB_SHA:0:8}"
+          gh release create "$TAG" --title "$TAG" --notes "static aarch64 i2c scan tool" i2cscan \
+            || gh release upload "$TAG" i2cscan --clobber
