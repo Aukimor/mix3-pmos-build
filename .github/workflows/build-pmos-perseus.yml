@@ -33,7 +33,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
   issues: write
 
 env:
@@ -287,6 +287,22 @@ jobs:
           echo "build jobs: $NPROC"
           ./pmbootstrap.py -y -j "$NPROC" build "$KERNEL_PKG"
           ls -lh "$RUNNER_TEMP/pmos-work/packages/v26.06/aarch64/" || true
+
+      # kernel-only 的产物（内核 APK，含 vmlinuz + perseus DTB + 模块）发布到 GitHub Release，
+      # 便于直接下载后推送到设备验证；Release 资产公开可下载，无需额外凭据。
+      - name: Publish kernel package
+        if: ${{ steps.task.outputs.task == 'kernel-only' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PKG_DIR="$RUNNER_TEMP/pmos-work/packages/v26.06/aarch64"
+          APK=$(ls -1 "$PKG_DIR"/linux-postmarketos-qcom-sdm845-*.apk | head -n 1)
+          test -f "$APK" || { echo "找不到内核 APK"; ls -l "$PKG_DIR"; exit 1; }
+          echo "发布内核包: $APK"
+          TAG="kernel-${GITHUB_SHA:0:8}"
+          gh release create "$TAG" --title "kernel $TAG" \
+            --notes "kernel-only build ${GITHUB_SHA} (run ${GITHUB_RUN_ID})" "$APK" \
+            || gh release upload "$TAG" "$APK" --clobber
 
       - name: Install (build boot.img + rootfs)
         if: ${{ steps.task.outputs.task != 'kernel-only' }}
