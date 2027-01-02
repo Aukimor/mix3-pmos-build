@@ -104,13 +104,13 @@ m = re.search(r'^pkgrel=(\d+)$', text, re.M)
 if not m:
     raise SystemExit('APKBUILD 中找不到 pkgrel=')
 pkgrel = int(m.group(1))
-# 每次运行把 pkgrel 固定为「上游 + 2」（Landlock + FTS5 触摸补丁），保证幂等
+# 每次运行把 pkgrel 固定为「上游 + 2」，（Landlock + FTS5 触摸补丁），保证幂等
 if not text.startswith('# 本地补丁: 开启 Landlock'):
     text = '# 本地补丁: 开启 Landlock / SECURITY_YAMA（见仓库 scripts/prepare-pmaports.sh）\n' + text
     pkgrel_upstream = pkgrel
 else:
     pkgrel_upstream = pkgrel - 2
-text = re.sub(r'^pkgrel=\d+
+text = re.sub(r'^pkgrel=\d+$', f'pkgrel={pkgrel_upstream + 2}', text, count=1, flags=re.M)
 
 pattern = r'^[0-9a-f]{128}  ' + re.escape(cfg_name) + r'$'
 if not re.search(pattern, text, re.M):
@@ -118,108 +118,6 @@ if not re.search(pattern, text, re.M):
 text = re.sub(pattern, f'{cfg_sha}  {cfg_name}', text, count=1, flags=re.M)
 apkbuild.write_text(text)
 print('已改写 APKBUILD: pkgrel=' + str(pkgrel_upstream + 2))
-PY
-
-echo "完成: $KPKG_DIR/$CFG_NAME"
-echo "完成: $KPKG_DIR/APKBUILD"
-# 触摸所在的 i2c@a98000 上 GENI DMA 稳定失败（EIO），改走 FIFO
-python3 "$(cd "$(dirname "$0")" && pwd)/patch-kernel-apkbuild.py" "$KPKG_DIR"
-
-# --- 设备包：内核 cmdline 保持控制台常亮 -------------------------------------
-# consoleblank 的单位是秒：旧版这里写 consoleblank=15 表示开机 15 秒后自动熄灭
-# 虚拟控制台；再叠加 loglevel=3（只打印 KERN_ERR），结果是开机十几秒后屏幕
-# 全黑且没有任何可读输出。现改为 consoleblank=0 并移除 loglevel。
-DEV_DIR=$PMAPORTS_DIR/device/testing/device-xiaomi-perseus
-CMDLINE=$DEV_DIR/kernel-cmdline.conf
-[ -f "$CMDLINE" ] || die "缺少 $CMDLINE"
-
-sed -i -e "/^consoleblank=/d" -e "/^loglevel=/d" "$CMDLINE"
-printf "consoleblank=0\n" >> "$CMDLINE"
-echo "kernel-cmdline.conf 已清理 consoleblank/loglevel，设置 consoleblank=0"
-
-cmdline_sha=$(sha512sum "$CMDLINE" | awk '{print $1}')
-python3 - "$DEV_DIR/APKBUILD" "$cmdline_sha" <<'PY'
-import re, sys
-from pathlib import Path
-apkbuild = Path(sys.argv[1]); sha = sys.argv[2]
-text = apkbuild.read_text()
-pattern = r"^[0-9a-f]{128}  kernel-cmdline\.conf$"
-if not re.search(pattern, text, re.M):
-    raise SystemExit("设备 APKBUILD 里找不到 kernel-cmdline.conf 的 sha512 行")
-text = re.sub(pattern, f"{sha}  kernel-cmdline.conf", text, count=1, flags=re.M)
-apkbuild.write_text(text)
-print("已更新 device-xiaomi-perseus APKBUILD 的 kernel-cmdline.conf sha512")
-PY
-
-# --- 设备包：显式安装 sensors 固件 ------------------------------------------
-python3 - "$DEV_DIR/APKBUILD" <<'PY'
-import re, sys
-from pathlib import Path
-
-apkbuild = Path(sys.argv[1])
-text = apkbuild.read_text()
-marker = '# 本地补丁: 显式安装 sensors 固件'
-
-if 'firmware-xiaomi-perseus-sensors' not in text:
-    old = '\t\tfirmware-xiaomi-perseus\n'
-    if old not in text:
-        raise SystemExit('设备 APKBUILD 的 nonfree_firmware 依赖里找不到 firmware-xiaomi-perseus')
-    text = text.replace(old, old + '\t\tfirmware-xiaomi-perseus-sensors\n', 1)
-
-m = re.search(r'^pkgrel=(\d+)$', text, re.M)
-if not m:
-    raise SystemExit('设备 APKBUILD 中找不到 pkgrel=')
-if not text.startswith(marker):
-    pkgrel_upstream = int(m.group(1))
-    text = marker + '\n' + text
-else:
-    pkgrel_upstream = int(m.group(1)) - 1
-
-text = re.sub(r'^pkgrel=\d+$', f'pkgrel={pkgrel_upstream + 1}', text, count=1, flags=re.M)
-apkbuild.write_text(text)
-print('已给 device-xiaomi-perseus 增加 firmware-xiaomi-perseus-sensors 依赖，pkgrel=' + str(pkgrel_upstream + 1))
-PY
-
-# --- 附加包 perseus-tweaks -------------------------------------------------
-OVERLAY_DIR=$(cd "$(dirname "$0")/.." && pwd)/pmaports-overlay/device/testing/perseus-tweaks
-[ -d "$OVERLAY_DIR" ] || die "缺少 overlay 包目录: $OVERLAY_DIR"
-DEST=$PMAPORTS_DIR/device/testing/perseus-tweaks
-mkdir -p "$DEST"
-cp -a "$OVERLAY_DIR"/. "$DEST"/
-chmod 644 "$DEST"/*
-echo "已安装 overlay 包到 $DEST"
-echo "完成: 设备包 cmdline 与 perseus-tweaks"
-
-# --- 附加包 perseus-charging-led（充电呼吸灯） ------------------------------
-CHG_OVERLAY_DIR=$(cd "$(dirname "$0")/.." && pwd)/pmaports-overlay/device/testing/perseus-charging-led
-[ -d "$CHG_OVERLAY_DIR" ] || die "缺少 overlay 包目录: $CHG_OVERLAY_DIR"
-CHG_DEST=$PMAPORTS_DIR/device/testing/perseus-charging-led
-mkdir -p "$CHG_DEST"
-cp -a "$CHG_OVERLAY_DIR"/. "$CHG_DEST"/
-chmod 644 "$CHG_DEST"/*
-chmod 755 "$CHG_DEST"/perseus-charging-led.post-install
-echo "已安装 overlay 包到 $CHG_DEST"
-echo "完成: 设备包 cmdline 与 perseus-tweaks/charging-led"
-
-# --- 附加包 perseus-diag（开机诊断快照） ------------------------------------
-DIAG_OVERLAY_DIR=$(cd "$(dirname "$0")/.." && pwd)/pmaports-overlay/device/testing/perseus-diag
-[ -d "$DIAG_OVERLAY_DIR" ] || die "缺少 overlay 包目录: $DIAG_OVERLAY_DIR"
-DIAG_DEST=$PMAPORTS_DIR/device/testing/perseus-diag
-mkdir -p "$DIAG_DEST"
-cp -a "$DIAG_OVERLAY_DIR"/. "$DIAG_DEST"/
-chmod 644 "$DIAG_DEST"/*
-chmod 755 "$DIAG_DEST"/perseus-diag.post-install
-# 以落盘字节重算校验和：仓库脚本曾因结尾缺换行导致校验和永远不匹配
-python3 "$(cd "$(dirname "$0")" && pwd)/regen-apkbuild-sums.py" "$DIAG_DEST"
-echo "已安装 overlay 包到 $DIAG_DEST"
-echo "完成: 设备包 cmdline 与 perseus-tweaks/charging-led/diag", f'pkgrel={pkgrel_upstream + 2}', text, count=1, flags=re.M)
-
-pattern = r'^[0-9a-f]{128}  ' + re.escape(cfg_name) + r'$'
-if not re.search(pattern, text, re.M):
-    raise SystemExit(f'APKBUILD 中找不到 {cfg_name} 的 sha512 行')
-text = re.sub(pattern, f'{cfg_sha}  {cfg_name}', text, count=1, flags=re.M)
-apkbuild.write_text(text)
-print('已改写 APKBUILD: pkgrel=' + str(pkgrel_upstream + 1))
 PY
 
 echo "完成: $KPKG_DIR/$CFG_NAME"
