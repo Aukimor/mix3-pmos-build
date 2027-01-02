@@ -14,9 +14,9 @@ MARK = "# 本地补丁: i2c14 走 FIFO（触摸 DMA 失败）+ FTS5 触摸修复
 WRAPPER = """
 %s
 prepare() {
-	prepare_orig_pmos
-	python3 "$startdir/disable-i2c-dma.py" "$builddir"
-	python3 "$startdir/stmfts-fix.py" "$startdir" "$builddir"
+	prepare_orig_pmos || exit 1
+	python3 "$startdir/disable-i2c-dma.py" "$builddir" || exit 1
+	python3 "$startdir/stmfts-fix.py" "$startdir" "$builddir" || exit 1
 }
 """ % MARK
 

@@ -1,4 +1,4 @@
 enabled
 # kernel-only 标记文件（当前 enabled）。
 # 第一行以 enabled 开头时，push 触发只编内核包；其余内容或不存在则 full。
-# 触发点：FTS5 触摸修复（stmfts5-fifo.patch + reset-gpios/bias） @ run-18
+# 触发点：perseus FTS5 修复 v2（xgd16 复位/sense-on/CONTROLLER_READY + DMA FIFO + 原始事件日志） @ run-20
